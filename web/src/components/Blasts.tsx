@@ -3,15 +3,18 @@ import { AUDIENCE_NAMES, AUDIENCES, BLAST_FIELDS, blastProject, blastRows, cap, 
 import { parseQuery, matchTerms, makeHaystack } from '../logic/search';
 import { sortRows, type Sort } from '../logic/sort';
 import { usePersisted } from '../prefs';
+import type { Api } from '../api';
 import type { Actions } from '../store';
 import type { Audience, Blast, Data, Item } from '../types';
 import type { KeyTarget } from './ListView';
+import { PostAll, type Unsaved } from './Post';
 import { ABOUT, SortHead } from './SortHead';
 import { AudienceCell, Dialog, Icon, Popover, PriorityMark, PriorityPicker, SearchList } from './ui';
 
 interface Props {
   data: Data; query: string; actions: Actions; openId: number | null; openItem: (id: number) => void;
   close: () => boolean; keys: MutableRefObject<KeyTarget | null>;
+  api: Api; unsaved: Unsaved;     // text in the open post that isn't saved
   moving: boolean; cards: boolean; setCards: (on: boolean) => void;
 }
 
@@ -35,7 +38,7 @@ function averageOf(posts: Item[]) {
   return `The average of its posts${without ? `, without the ${without} that ${without === 1 ? 'has' : 'have'} none` : ''}. Changing it sets all of them`;
 }
 
-export function Blasts({ data, query, actions, openId, openItem, close, keys, moving, cards, setCards }: Props) {
+export function Blasts({ data, query, actions, openId, openItem, close, keys, api, unsaved, moving, cards, setCards }: Props) {
   const [focus, setFocus] = useState<number | null>(null);
   const [opened, setOpened] = useState<Set<number>>(new Set());
   const [sorts, setSorts] = usePersisted('desk.blasts.sort', FIRST);
@@ -109,6 +112,7 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, mo
   );
   const change = (blast: Blast) => (
     <>
+      <PostAll blasts={[blast]} data={data} api={api} unsaved={{ ...unsaved, is: unsaved.is && openId !== null && blast.items.includes(openId) }} />
       <button type="button" className="btn ghost" onClick={() => setForm(blast)}>Edit</button>
       <button type="button" className="btn ghost danger" onClick={() => setRemove(blast)}>Delete</button>
     </>

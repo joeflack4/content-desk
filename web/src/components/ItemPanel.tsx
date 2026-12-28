@@ -7,6 +7,7 @@ import { toHtml, toPreview } from '../markdown';
 import type { Store } from '../store';
 import type { Audience, Data, Item, ItemText, Label, LinkKind, Platform, Status } from '../types';
 import { issueOptions } from './Content';
+import { PostAll, PostTo } from './Post';
 import { NewVersion, Versions, type Draft } from './Versions';
 import { Dialog, fmtSeconds, Icon, LabelChip, Popover, PriorityPicker, SearchList } from './ui';
 
@@ -111,6 +112,8 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
     for (const d of typed()) if ((await create(d)) === null) return false;
     return true;
   };
+  /** Saves everything and stays here. A text that was new has its own tab then. */
+  const saveHere = async () => { const ok = await saveAll(); if (ok) setWriting(null); return ok; };
   const draft = writing && (drafts.current[writing] ?? { platform: writing, subject: '', body: '' });
   const createAndOpen = async () => { const id = draft && await create(draft); if (id) openItem(id); };
   const unsaved = dirty || typed().length > 0;
@@ -201,6 +204,10 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
         {written && (
           <Versions item={item} data={data} adding={writing} openItem={(id) => { if (id === item.id) setWriting(null); else openItem(id); }} add={setWriting} />
         )}
+        <div className="line start post-line">
+          <PostTo item={item} data={data} api={api} unsaved={{ is: dirty, save }} writing={writing} />
+          <PostAll blasts={data.blasts.filter((b) => item.blasts.includes(b.id))} data={data} api={api} unsaved={{ is: unsaved, save: saveHere }} />
+        </div>
         {draft && <NewVersion draft={draft} change={(d) => { setDraft(draft.platform, d); if (!d) setWriting(null); }} item={item} limit={data.platforms.find((p) => p.id === draft.platform)?.limit ?? null} source={{ subject, body }} saving={saving} save={() => void createAndOpen()} />}
         {!draft && <>
         {written && item.platform === 'none' && (

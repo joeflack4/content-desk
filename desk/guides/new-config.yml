@@ -20,3 +20,7 @@ not_content:
 
 # Whose name goes on the commits that Content Desk makes. Without it: git's own setting.
 # commit_as: {name: Sam Doe, email: sam@example.com}
+
+# Your skills that fill in a post in the browser. Post to ... and Post All name them. Without it: a prompt that says what to do.
+# posting:
+#   skills: {x: /post-x, linkedin: /post-linkedin, all: /post-blast}

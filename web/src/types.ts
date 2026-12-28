@@ -118,6 +118,8 @@ export interface ChatView {
 }
 /** GET /api/items/:id/uncommitted?blast=... : files in the blast's folders that git doesn't have yet. `pushes`: there's a GitHub copy to send them to. */
 export interface Uncommitted { files: { path: string; kind: 'new' | 'changed' | 'deleted'; text: boolean }[]; pushes: boolean }
+/** GET /api/items/:id/prompt and /api/blasts/:id/prompt : what to copy into Claude Code, made from the saved files. 400 { detail } when there's nothing to post. */
+export interface Prompt { prompt: string }
 /*
 Every change returns `{ data: Data }` plus what's listed, so the app replaces its copy in one step.
 

@@ -207,7 +207,7 @@ export function SearchList({ options, pick, placeholder, create }: {
   );
 }
 
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, className, children }: { title: string; onClose: () => void; className?: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = ref.current!;
@@ -216,7 +216,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
     return () => { el.close(); before?.focus?.(); };
   }, []);
   return (
-    <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}>
+    <dialog ref={ref} className={className} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}>
       <h2>{title}</h2>
       {children}
     </dialog>

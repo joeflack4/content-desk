@@ -113,6 +113,12 @@ Search and filters always cover all rows, not just the page you see. Priority ch
 
 **Saving changes the content file itself**, and only the part that gets posted. **Commit files**, at the top of an open post, shows what git doesn't have yet in the blast's folders. Tick what you want: it commits those files, and pushes them if the repo has a remote named `origin`.
 
+### Post it
+
+**Post to LinkedIn**, or whichever tab is open, shows a prompt to copy into [Claude Code](https://claude.com/claude-code). **Post All** has one for all posts of the blast that aren't out yet. An agent then fills everything in, in your browser. You check it, and click the last button yourself. The app posts nothing.
+
+Beside the button it says what's not ready, such as a gap or a text that's too long. If you have skills for this, [name them in the settings](docs/setup.md#posting).
+
 ### Chat
 
 ![Ask for a shorter text, and see what changed](docs/images/chat.gif)
