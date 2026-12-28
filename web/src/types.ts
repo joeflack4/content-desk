@@ -5,10 +5,14 @@ export type Level = 1 | 2 | 3 | 4 | 5 | 6;
 export type Group = 'written' | 'video' | 'clip';
 export type Kind = 'article' | 'post' | 'thread' | 'video' | 'short' | 'clip';
 export type Platform = 'medium' | 'linkedin' | 'x' | 'bluesky' | 'youtube' | 'none';
+/** Who a post or blast is for: people who use the app, or developers and employers. */
+export type Audience = 'users' | 'devs';
 export type Status = 'draft' | 'ready' | 'unlisted' | 'posted' | 'parked';
 
 export interface Item {
   id: number;
+  number: number;              // the ID on screen: it stays the same when the database is made again
+  audience: Audience | null;
   key: string;                 // stable name, e.g. "posts/garden-app/social-posts.md#X@x"
   title: string;
   group: Group;
@@ -57,7 +61,7 @@ export interface Issue {
   updated_at: string;
 }
 export interface Label { name: string; color: string; description: string; group: string } // group: format, type, topic, project, setup, other
-export interface Blast { id: number; slug: string; name: string; description: string; items: number[] /* in posting order */ }   // its priority is the average of its posts'
+export interface Blast { id: number; number: number; slug: string; name: string; description: string; audience: Audience | null; project: string | null /* only when it isn't simply the project of its posts */; items: number[] /* in posting order */ }   // its priority is the average of its posts'
 export interface Coverage {
   unlinked_items: number[];
   unclaimed_files: { path: string; folder: string; size: number }[];
@@ -120,10 +124,10 @@ POST   /api/priority           { target: 'items'|'issues'|'blasts', ids: number[
                                                               -> { data, message: string, undo: Undo }
                                'creation' on items changes each item's main issue. 'blasts' takes only 'post', and passes the level to all of the blast's items.
 POST   /api/undo               { undo: Undo }                  -> { data }
-PATCH  /api/items              { ids, status?, url?, platform? }  -> { data }
+PATCH  /api/items              { ids, status?, url?, platform?, audience? } -> { data }
 PUT    /api/items/:id/issues   { issues: number[] }           -> { data }     writes content.yml beside the file
-POST   /api/blasts             { name, description?, items? } -> { data, id }
-PATCH  /api/blasts/:id         { name?, description? }        -> { data }
+POST   /api/blasts             { name, description?, items?, audience?, project? } -> { data, id }
+PATCH  /api/blasts/:id         { name?, description?, audience?, project? } -> { data }     project '': that of its posts
 PUT    /api/blasts/:id/items   { items: number[] }            -> { data }     the whole list, in order
 DELETE /api/blasts/:id                                        -> { data }     the posts stay
 POST   /api/links              { from: number, to: number, kind: LinkKind } -> { data }

@@ -82,7 +82,7 @@ All settings, and what to do when something doesn't work: **[docs/setup.md](docs
 
 | Page | What for |
 |---|---|
-| Blasts | Posts that go out together. A blast's priority is the average of its posts, and setting it sets all of them. The app opens here |
+| Blasts | Posts that go out together. A blast's priority is the average of its posts, and setting it sets all of them. Its project is that of its posts. The app opens here |
 | Content | Every post, video and clip. Opens on the written ones |
 | Issues | Every idea, with or without content |
 | Unlinked | Posts without an issue, and files that belong to no post |

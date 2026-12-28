@@ -73,6 +73,7 @@ def test_the_demo_shows_every_feature_and_never_asks_github(tmp_path):
     assert {*known["items"], *(k for b in known["blasts"] for k in b["items"])} <= keys        # nothing points at a post that isn't there
     assert {i["platform"] for i in items} == {"medium", "linkedin", "x", "bluesky", "youtube", "none"}
     assert {i["status"] for i in items} >= {"draft", "ready", "unlisted", "posted"} and {i["kind"] for i in items} >= {"article", "post", "thread", "video", "short"}
+    assert {i["audience"] for i in items} == {b["audience"] for b in d["blasts"]} == {"users", "devs"} and len({i["number"] for i in items}) == len(items)
     assert any(i["gaps"] for i in items) and sum(i["over_limit"] for i in items) == 1 and any(len(i["blasts"]) == 2 for i in items)
     c = d["coverage"]
     assert c["unlinked_items"] and c["unclaimed_files"] and c["ideas_without_content"] and not c["unknown_issues"]

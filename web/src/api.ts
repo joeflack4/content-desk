@@ -1,5 +1,5 @@
 import type { PriorityChange } from './logic/optimistic';
-import type { ChatMessage, ChatView, Data, ItemText, LinkKind, Platform, Status, Uncommitted, Undo } from './types';
+import type { Audience, ChatMessage, ChatView, Data, ItemText, LinkKind, Platform, Status, Uncommitted, Undo } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -15,10 +15,10 @@ export interface Api {
   deleteItem(id: number): WithData;
   priority(change: PriorityChange): WithData<{ message: string; undo: Undo }>;
   undo(undo: Undo): WithData;
-  patchItems(patch: { ids: number[]; status?: Status; url?: string; platform?: Platform }): WithData;
+  patchItems(patch: { ids: number[]; status?: Status; url?: string; platform?: Platform; audience?: Audience }): WithData;
   setItemIssues(id: number, issues: number[]): WithData;
-  createBlast(blast: { name: string; description?: string; items?: number[] }): WithData<{ id: number }>;
-  patchBlast(id: number, patch: { name?: string; description?: string }): WithData;
+  createBlast(blast: { name: string; description?: string; items?: number[]; audience?: Audience; project?: string }): WithData<{ id: number }>;
+  patchBlast(id: number, patch: { name?: string; description?: string; audience?: Audience; project?: string }): WithData;
   setBlastItems(id: number, items: number[]): WithData;
   deleteBlast(id: number): WithData;
   addLink(link: Link): WithData;

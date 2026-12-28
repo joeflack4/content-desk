@@ -29,6 +29,7 @@ PLATFORMS = [
 ]
 PLATFORM = {p["id"]: p for p in PLATFORMS}
 STATUSES = ["draft", "ready", "unlisted", "posted", "parked"]
+AUDIENCES = {"users": "Users", "devs": "Devs / Employers"}
 LINK_KINDS = ["derived_from", "promotes", "same_text", "version_of"]
 GROUP_OF = {"article": "written", "post": "written", "thread": "written", "video": "video", "short": "video", "clip": "clip"}
 

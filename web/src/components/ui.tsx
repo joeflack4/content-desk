@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { LEVEL_NAMES, LEVELS, type Option } from '../logic/fields';
-import type { Label, Level } from '../types';
+import { AUDIENCE_NAMES, AUDIENCES, LEVEL_NAMES, LEVELS, type Option } from '../logic/fields';
+import type { Audience, Label, Level } from '../types';
 
 const PATHS: Record<string, string> = {
   full: 'M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3',
@@ -137,6 +137,27 @@ export function PriorityPicker({ value: given, onPick, label, wide, tip }: { val
       label={wide ? <><PriorityMark level={given} tip={tip} /> <span>{value ? LEVEL_NAMES[value] : 'None'}</span></> : <PriorityMark level={given} tip={tip} />}>
       {(close) => <PriorityOptions value={given === value ? value : null} pick={(l) => { onPick(l); close(); }} />}
     </Popover>
+  );
+}
+
+export function AudienceOptions({ value, pick }: { value: Audience | null; pick: (a: Audience) => void }) {
+  return (
+    <div className="menu">
+      <p className="menu-title">This is for</p>
+      {AUDIENCES.map((a) => <button key={a} type="button" role="menuitemradio" aria-checked={a === value} onClick={() => pick(a)}>{AUDIENCE_NAMES[a]}</button>)}
+    </div>
+  );
+}
+
+/** Double-click to change. The full name shows on hover, because the column is narrow. */
+export function AudienceCell({ value, name, onPick }: { value: Audience | null; name: string; onPick: (a: Audience) => void }) {
+  const text = value ? AUDIENCE_NAMES[value] : 'Not set';
+  return (
+    <span data-double>
+      <Popover double className="cell-btn text" title={`${text}\nDouble-click to change`} ariaLabel={`Audience of ${name}: ${text}. Change`} label={value ? text : '–'}>
+        {(close) => <AudienceOptions value={value} pick={(a) => { close(); if (a !== value) onPick(a); }} />}
+      </Popover>
+    </span>
   );
 }
 

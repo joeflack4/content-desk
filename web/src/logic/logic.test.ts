@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeData } from '../mock';
 import type { Item } from '../types';
 import { countChars, counts, splitThread } from './count';
-import { average, BLAST_FIELDS, blastRows, itemFields, versionsOn, type FieldDef } from './fields';
+import { average, BLAST_FIELDS, blastProject, blastRows, itemFields, versionsOn, type FieldDef } from './fields';
 import { emptyFilters, makePredicate, type Filters, type Group } from './filter';
 import { groupRows } from './group';
 import { parseHotkey } from './hotkeys';
@@ -144,6 +144,30 @@ describe('blasts table', () => {
     expect(levels).toEqual([...levels].sort((a, b) => (a ?? 9) - (b ?? 9)));
     expect(rows[0].posts.map((p) => p.id)).toEqual(rows[0].blast.items);
     expect(rows[0].gaps).toBe(rows[0].posts.flatMap((p) => p.gaps).length);
+  });
+});
+
+describe('ids, audience and project', () => {
+  const posts = (...projects: (string | null)[]) => projects.map((project, i) => item(i + 1, { project }));
+  const blast = { ...data.blasts[0], project: null };
+  it('gives a blast the project of its posts', () => {
+    expect(blastProject(blast, posts('garden', null, 'garden'))).toBe('garden');
+    expect(blastProject(blast, posts('garden', 'maps'))).toBe('Multiple');
+    expect(blastProject(blast, posts(null, null))).toBe('None');
+    expect(blastProject(blast, [])).toBe('None');
+    expect(blastProject({ ...blast, project: 'Multiple' }, posts('garden'))).toBe('Multiple');
+  });
+  it('sorts blasts by id, audience and project', () => {
+    const by = (field: string) => sortRows(blastRows(data), [{ field, dir: 'asc' }], BLAST_FIELDS);
+    expect(by('id').map((r) => r.blast.number)).toEqual([1, 2, 3, 4, 5]);
+    expect(by('audience').map((r) => r.blast.audience)).toEqual(['users', 'users', 'users', 'devs', 'devs']);
+    const projects = by('project').map((r) => r.project.toLowerCase());
+    expect(projects).toEqual([...projects].sort());
+  });
+  it('finds a post by the words for its audience', () => {
+    const d = { ...data, items: [item(1, { audience: 'devs', text: '' }), item(2, { audience: 'users', text: '' })] };
+    const hay = itemHaystacks(d);
+    expect(d.items.filter((i) => matchTerms(hay.get(i.id)!, parseQuery('employers')).ok).map((i) => i.id)).toEqual([1]);
   });
 });
 

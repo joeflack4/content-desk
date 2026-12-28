@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { ApiError, type Api } from '../api';
 import { onDisk } from '../logic/chat';
 import { counts, splitThread } from '../logic/count';
-import { cap, LEVEL_NAMES, PLATFORM_NAMES, STATUSES, WRITTEN } from '../logic/fields';
+import { AUDIENCE_NAMES, AUDIENCES, cap, LEVEL_NAMES, PLATFORM_NAMES, STATUSES, WRITTEN } from '../logic/fields';
 import { toHtml, toPreview } from '../markdown';
 import type { Store } from '../store';
-import type { Data, Item, ItemText, Label, LinkKind, Platform, Status } from '../types';
+import type { Audience, Data, Item, ItemText, Label, LinkKind, Platform, Status } from '../types';
 import { issueOptions } from './Content';
 import { NewVersion, Versions, type Draft } from './Versions';
 import { Dialog, fmtSeconds, Icon, LabelChip, Popover, PriorityPicker, SearchList } from './ui';
@@ -185,6 +185,12 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
         <div className="strip">
           <label>Post priority<PriorityPicker wide label="Post priority" value={item.post_priority} onPick={(level) => actions.priority({ target: 'items', ids: [item.id], which: 'post', level })} /></label>
           <label>Creation priority<PriorityPicker wide label="Creation priority" value={item.creation_priority} onPick={(level) => actions.priority({ target: 'items', ids: [item.id], which: 'creation', level })} /></label>
+          <label>Audience
+            <select value={item.audience ?? ''} onChange={(e) => void actions.patchItems({ ids: [item.id], audience: e.target.value as Audience })}>
+              {!item.audience && <option value="" disabled>Not set</option>}
+              {AUDIENCES.map((a) => <option key={a} value={a}>{AUDIENCE_NAMES[a]}</option>)}
+            </select>
+          </label>
           <label>Status
             <select value={item.status} onChange={(e) => void actions.patchItems({ ids: [item.id], status: e.target.value as Status })}>
               {STATUSES.map((s) => <option key={s} value={s}>{cap(s)}</option>)}

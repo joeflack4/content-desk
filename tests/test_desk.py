@@ -139,7 +139,7 @@ def test_the_migration_keeps_what_is_in_the_blasts(gh):
         A.add_blast(s, "A", items=[items[X]["id"], items[LI]["id"]])
     db._engine.dispose()
     run = lambda *a: subprocess.run([sys.executable, "-m", "alembic", *a], cwd=settings.APP, capture_output=True, text=True, check=True)
-    run("downgrade", "-1")
+    run("downgrade", "0001")
     run("upgrade", "head")
     assert state()[2]["blasts"][0]["items"] == [items[X]["id"], items[LI]["id"]]
 
@@ -221,10 +221,69 @@ def test_everything_can_be_rebuilt(gh):
     assert d["blasts"][0]["items"] == [items[X]["id"], items[LI]["id"]]
 
 
+def decisions():
+    return json.loads(planning.PATH.read_text())
+
+
+def test_ids_stay_the_same_and_are_never_given_twice(gh):
+    sync.run()
+    items = state()[0]
+    assert sorted(i["number"] for i in items.values()) == [1, 2, 3, 4, 5]
+    with client() as c:
+        one, two = (c.post("/api/blasts", json={"name": n, "items": [items[B]["id"]]}).json()["id"] for n in "ab")
+        numbers = lambda d: {b["name"]: b["number"] for b in d["blasts"]}
+        assert numbers(c.get("/api/data").json()) == {"a": 1, "b": 2}
+        c.delete(f"/api/blasts/{two}")
+        assert numbers(c.post("/api/blasts", json={"name": "c"}).json()["data"]) == {"a": 1, "c": 3}
+    before = {k: i["number"] for k, i in state()[0].items()}
+    db._engine.dispose()
+    db._engine = None
+    for f in db.DATA.glob("content.db*"):
+        f.unlink()
+    write("posts/0/blog-post.md", "# First in the alphabet\n\nBut the last to come.\n")
+    db.migrate()
+    sync.run()
+    after = {k: i["number"] for k, i in state()[0].items()}
+    assert {k: after[k] for k in before} == before and after["posts/0/blog-post.md"] == 6
+    assert [b["number"] for b in state()[2]["blasts"]] == [1, 3] and decisions()["last_id"] == {"item": 6, "blast": 3}
+
+
+def test_two_things_with_the_same_id_after_a_git_merge(gh):
+    sync.run()
+    d = decisions()
+    d["items"][LI]["id"] = d["items"][B]["id"]
+    d["blasts"] = [{"id": 4, "slug": x, "name": x, "description": "", "items": [LI]} for x in "ab"]
+    planning.PATH.write_text(json.dumps(d))
+    sync.run()
+    items, _, now = state()
+    assert items[B]["number"] == d["items"][B]["id"] and items[LI]["number"] == 6        # the one that had it keeps it
+    assert [b["number"] for b in now["blasts"]] == [4, 5]
+
+
+def test_audience_comes_from_the_blast_and_the_folder(gh):
+    sync.run()
+    items = state()[0]
+    with client() as c:
+        assert c.patch("/api/items", json={"ids": [items[LI]["id"]], "audience": "everybody"}).status_code == 400
+        d = c.post("/api/blasts", json={"name": "A", "items": [items[LI]["id"]], "audience": "devs", "project": "Multiple"}).json()["data"]
+        now = {i["key"]: i["audience"] for i in d["items"]}
+        assert now[LI] == now[ART] == now[X] == "devs" and now[B] is None          # the rest of the folder, too
+        assert (d["blasts"][0]["audience"], d["blasts"][0]["project"]) == ("devs", "Multiple")
+        c.patch("/api/items", json={"ids": [items[B]["id"]], "audience": "users"})
+        d = c.post("/api/blasts", json={"name": "B", "items": [items[B]["id"]]}).json()["data"]
+        assert d["blasts"][1]["audience"] == "users" and d["blasts"][1]["project"] is None
+        c.patch(f"/api/blasts/{d['blasts'][1]['id']}", json={"audience": "devs"})
+        c.patch(f"/api/blasts/{d['blasts'][0]['id']}", json={"project": ""})
+    items, _, d = state()
+    assert items[B]["audience"] == "users"                                         # a post keeps its own
+    assert [(b.get("audience"), b.get("project")) for b in decisions()["blasts"]] == [("devs", None), ("devs", None)]
+    assert decisions()["items"][B]["audience"] == "users"
+
+
 def test_a_change_from_git_is_taken_over_not_overwritten(gh):
     sync.run()
     text = planning.PATH.read_text()
-    planning.PATH.write_text(text.replace(f'"{LI}": {{"post_priority": 2, "post_priority_from": "seed"}}', f'"{LI}": {{"post_priority": 5, "post_priority_from": "you"}}'))
+    planning.PATH.write_text(text.replace('"post_priority": 2, "post_priority_from": "seed"', '"post_priority": 5, "post_priority_from": "you"'))
     assert planning.PATH.read_text() != text
     with client() as c:
         r = c.post("/api/priority", json={"target": "items", "ids": [state()[0][B]["id"]], "which": "post", "level": 1})

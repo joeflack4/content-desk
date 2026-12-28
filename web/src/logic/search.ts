@@ -1,5 +1,5 @@
 import type { Data, Issue, Item } from '../types';
-import { PLATFORM_NAMES } from './fields';
+import { AUDIENCE_NAMES, PLATFORM_NAMES } from './fields';
 
 export interface Term { text: string; not: boolean }
 /** What a row can be found by: `head` is visible in the row, `body` is not. Both lower case. */
@@ -56,7 +56,7 @@ export function itemHaystacks(data: Data): Map<number, Haystack> {
   const issues = new Map(data.issues.map((i) => [i.number, i.title]));
   const blasts = new Map(data.blasts.map((b) => [b.id, b.name]));
   return new Map(data.items.map((i: Item) => [i.id, makeHaystack([
-    i.title, i.project, i.platform === 'none' ? '' : `${i.platform} ${PLATFORM_NAMES[i.platform]}`,
+    i.title, i.project, i.audience && AUDIENCE_NAMES[i.audience], i.platform === 'none' ? '' : `${i.platform} ${PLATFORM_NAMES[i.platform]}`,
     ...i.labels,
     ...i.issues.map((n) => `#${n} ${issues.get(n) ?? ''}`),
     ...i.blasts.map((b) => blasts.get(b)),

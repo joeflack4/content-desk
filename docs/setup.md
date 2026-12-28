@@ -124,8 +124,9 @@ uv run desk sync --force    # read everything again
 uv run desk check           # exit code 1 if anything isn't linked
 uv run desk list --written  # most urgent first
 uv run desk link <post> 151 147
-uv run desk set <post> --status posted --url https://...
-uv run desk blast "Feature A" <post> <post>
+uv run desk set <post> --status posted --url https://...      # <post>: its ID, or a part of its path
+uv run desk set <post> --audience devs                        # or users
+uv run desk blast "Feature A" <post> <post> --audience users
 ```
 
 Any part of a post's name that fits only one post will do.

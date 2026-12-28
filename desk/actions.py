@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from . import db, github, scan
 from . import text as T
 from .models import Blast, BlastItem, File, Issue, Item, ItemIssue, ItemLink, Label, LabelChange
-from .vocab import GITHUB, GROUP_OF, LEVEL_NAMES, LEVELS, LINK_KINDS, PLATFORM, PLATFORMS, PREFIX, REPO, SET, STATUSES, level_from
+from .vocab import AUDIENCES, GITHUB, GROUP_OF, LEVEL_NAMES, LEVELS, LINK_KINDS, PLATFORM, PLATFORMS, PREFIX, REPO, SET, STATUSES, level_from
 
 
 class Problem(Exception):
@@ -75,7 +75,7 @@ def data(s: Session) -> dict:
         known = [issues[n] for n in numbers if n in issues]
         main = known[0] if known else None
         rows.append({
-            "id": i.id, "key": i.key, "title": i.title, "group": GROUP_OF[i.kind], "kind": i.kind, "platform": i.platform, "status": i.status,
+            "id": i.id, "number": i.number, "audience": i.audience, "key": i.key, "title": i.title, "group": GROUP_OF[i.kind], "kind": i.kind, "platform": i.platform, "status": i.status,
             "post_priority": i.post_priority, "post_priority_from": i.post_priority_from, "creation_priority": main.creation_priority if main else None,
             "issues": numbers, "labels": sorted({x for k in known for x in plain(k)}), "project": next((p for k in known if (p := project(k))), None) or i.project,
             "effort": main.effort if main else None, "blasts": [b.blast_id for b in i.blasts], "links": links[i.id], "folder": i.folder, "path": i.path, "section": i.section,
@@ -87,7 +87,7 @@ def data(s: Session) -> dict:
     return {
         "items": rows, "issues": out_issues,
         "labels": [{"name": x.name, "color": x.color, "description": x.description, "group": group[x.name]} for x in labels if x.name != SET.hide_label and not x.name.startswith(("priority:", "effort:", PREFIX["post"]))],
-        "blasts": [{"id": b.id, "slug": b.slug, "name": b.name, "description": b.description, "items": [x.item_id for x in b.items if x.item_id in ids]} for b in s.scalars(select(Blast).order_by(Blast.name))],
+        "blasts": [{"id": b.id, "number": b.number, "slug": b.slug, "name": b.name, "description": b.description, "audience": b.audience, "project": b.project, "items": [x.item_id for x in b.items if x.item_id in ids]} for b in s.scalars(select(Blast).order_by(Blast.name))],
         "coverage": {
             "unlinked_items": [i.id for i in items if not i.issues] if GITHUB else [],
             "unclaimed_files": [{"path": f.path, "folder": f.folder or str(Path(f.path).parent), "size": f.size} for f in s.scalars(select(File).where(~File.claimed).order_by(File.path))],
@@ -227,16 +227,24 @@ def update_items(s: Session, ids: list[int], changes: dict) -> None:
     rows = pick(s, Item, ids)
     if "status" in changes and changes["status"] not in STATUSES:
         raise Problem("Unknown status")
+    if "audience" in changes:
+        known_audience(changes["audience"])
     url = changes.get("url")
     if url and not re.match(r"https?://", url):
         raise Problem("The address has to start with http:// or https://")
     for i in rows:
-        for k in ("status", "url"):
+        for k in ("status", "url", "audience"):
             if k in changes:
                 setattr(i, k, changes[k] or None if k == "url" else changes[k])
         if "status" in changes:
             i.posted_at = (i.posted_at or db.now()) if i.status == "posted" else None
     queue_post_labels(s, issues_of(rows))
+
+
+def known_audience(name: str | None) -> str:
+    if name not in AUDIENCES:
+        raise Problem(f"An audience is one of: {', '.join(AUDIENCES)}")
+    return name
 
 
 def set_platform(s: Session, i: Item, platform: str) -> None:
@@ -403,10 +411,10 @@ def slugify(s: Session, name: str) -> str:
     return slug
 
 
-def add_blast(s: Session, name: str, description: str = "", items: list[int] | None = None) -> Blast:
+def add_blast(s: Session, name: str, description: str = "", items: list[int] | None = None, audience: str | None = None, project: str | None = None) -> Blast:
     if not name.strip():
         raise Problem("A blast needs a name")
-    b = Blast(slug=slugify(s, name), name=name.strip(), description=description.strip())
+    b = Blast(slug=slugify(s, name), name=name.strip(), description=description.strip(), audience=audience and known_audience(audience), project=(project or "").strip() or None)
     s.add(b)
     s.flush()
     set_blast_items(s, b, items or [])
