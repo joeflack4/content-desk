@@ -81,7 +81,7 @@ export function makeData(): Data {
       folder: `posts/${slug}`,
       path: group === 'written' ? `posts/${slug}/${kind === 'article' ? 'article' : 'social-posts'}.md` : `posts/${slug}/video/${slug}.mp4`,
       section: kind === 'article' || group !== 'written' ? null : platform,
-      words: countWords(text), chars, over_limit: ASK[platform] !== null && kind !== 'thread' && chars > ASK[platform]!,
+      words: countWords(text), chars, over_limit: ASK[platform] !== null && kind !== 'thread' && chars > ASK[platform]!, no_description: false,
       gaps: gap ? (kind === 'article' ? ['[article link]', '[screenshot]'] : ['[article link]']) : [],
       seconds: group === 'written' ? null : 20 + int(group === 'clip' ? 60 : 500),
       url: status === 'posted' || status === 'unlisted' ? 'https://example.com/posted' : null,

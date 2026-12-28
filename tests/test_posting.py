@@ -65,6 +65,18 @@ def test_nothing_to_post(app, change, why):
     assert status == 400 and why in detail
 
 
+def test_a_video_without_a_description(app):
+    write("scripts/tour.md", "# The tour\n\nHello.\n")
+    sync.run()
+    i = state()[0]["scripts/tour.md"]
+    status, p = prompt(app, i["id"])
+    assert i["no_description"] and status == 200 and "no description yet. Ask me" in p
+    write("scripts/tour.description.txt", "The tour\n\nAll of it.\n")
+    sync.run()
+    i = state()[0]["scripts/tour.md"]
+    assert not i["no_description"] and "<post>\nThe tour\n\nAll of it.\n</post>" in prompt(app, i["id"])[1]
+
+
 def test_your_own_words_and_braces_in_a_post(app, monkeypatch):
     monkeypatch.setitem(posting.SET.posting, "post", "{skill} {id}: {text}")
     i = state()[0][X]

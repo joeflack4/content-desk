@@ -81,7 +81,7 @@ def data(s: Session) -> dict:
             "post_priority": i.post_priority, "post_priority_from": i.post_priority_from, "creation_priority": main.creation_priority if main else None,
             "issues": numbers, "labels": sorted({x for k in known for x in plain(k)}), "project": next((p for k in known if (p := project(k))), None) or i.project,
             "effort": main.effort if main else None, "blasts": [b.blast_id for b in i.blasts], "links": links[i.id], "folder": i.folder, "path": i.path, "section": i.section,
-            "words": i.words, "chars": i.chars, "over_limit": i.over_limit, "gaps": i.gaps, "seconds": i.seconds, "url": i.url, "posted_at": i.posted_at, "updated_at": i.updated_at, "text": i.text})
+            "words": i.words, "chars": i.chars, "over_limit": i.over_limit, "no_description": GROUP_OF[i.kind] == "video" and not scan.description(scan.description_path(i.key, i.folder, i.path))[1], "gaps": i.gaps, "seconds": i.seconds, "url": i.url, "posted_at": i.posted_at, "updated_at": i.updated_at, "text": i.text})
     out_issues = [{
         "number": n, "title": i.title, "state": i.state, "url": i.url, "body": i.body, "labels": plain(i), "creation_priority": i.creation_priority,
         "post_priority": wanted_post(n, i, holds[n]), "effort": i.effort, "project": project(i), "setup": any(x.name == "setup" for x in i.labels),
