@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import actions as A
-from . import backup, chat, chat_tools, db, order, planning, push, sync, versions
+from . import backup, chat, chat_tools, db, order, planning, push, sync, unlinked, versions
 from .models import Blast, File, Item
 from .scan import MEDIA
 from .vocab import APP, REPO, offline
@@ -168,6 +168,12 @@ class Move(BaseModel):
     seen: list[int]
 
 
+class Settle(BaseModel):
+    entries: list[tuple[str, str]]
+    how: Literal["hide", "link", "open"]
+    issue: int | None = None
+
+
 class Items(BaseModel):
     items: list[int]
 
@@ -304,6 +310,14 @@ def put_blast_items(id_: int, b: Items):
 @app.delete("/api/blasts/{id_}")
 def delete_blast(id_: int):
     return change(lambda s: s.delete(one(s, Blast, id_)))
+
+
+@app.post("/api/unlinked")
+def settle(b: Settle):
+    def work(s):
+        message, undo = unlinked.settle(s, b.entries, b.how, b.issue)
+        return {"message": message, "undo": undo}
+    return change(work)
 
 
 @app.post("/api/links")

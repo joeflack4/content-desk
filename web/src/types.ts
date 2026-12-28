@@ -57,12 +57,17 @@ export interface Issue {
   project: string | null;
   setup: boolean;              // a setup task, not a content idea
   items: number[];
+  files: string[];             // linked on the Unlinked page
   created_at: string;
   updated_at: string;
 }
 export interface Label { name: string; color: string; description: string; group: string } // group: format, type, topic, project, setup, other
 export interface Blast { id: number; number: number; slug: string; name: string; description: string; audience: Audience | null; project: string | null /* only when it isn't simply the project of its posts */; manual: number | null /* its place in the manual order: 1 to n, without gaps */; items: number[] /* in posting order */ }   // its priority is the average of its posts'
-export interface Coverage {
+/** Something you hid on the Unlinked page, or a file or folder you linked there. `folder`: also files that come later. */
+export interface Settled { kind: SettledKind; key: string; issue: number | null /* null: hidden */; count: number; title: string }
+export type SettledKind = 'post' | 'file' | 'folder' | 'link' /* "<post key> #<issue>" */;
+export interface Coverage {             // without what you hid or linked
+  settled: Settled[];
   unlinked_items: number[];
   unclaimed_files: { path: string; folder: string; size: number }[];
   unknown_issues: { key: string; issue: number }[];
@@ -131,6 +136,7 @@ PATCH  /api/blasts/:id         { name?, description?, audience?, project? } -> {
 POST   /api/blasts/:id/move    { to, seen: number[] }         -> { data, message, undo }   its new place in the manual order. `seen`: the ids in the order on screen. 409 when that's no longer the order
 PUT    /api/blasts/:id/items   { items: number[] }            -> { data }     the whole list, in order
 DELETE /api/blasts/:id                                        -> { data }     the posts stay
+POST   /api/unlinked           { entries: [kind, key][], how: 'hide'|'link'|'open', issue? } -> { data, message, undo }   'link' is for files and folders
 POST   /api/links              { from: number, to: number, kind: LinkKind } -> { data }
 DELETE /api/links              { from, to, kind }             -> { data }
 POST   /api/sync               { force?: boolean }            -> { data, message }

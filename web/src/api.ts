@@ -1,5 +1,5 @@
 import type { PriorityChange } from './logic/optimistic';
-import type { Audience, ChatMessage, ChatView, Data, ItemText, LinkKind, Platform, Status, Uncommitted, Undo } from './types';
+import type { Audience, ChatMessage, ChatView, Data, ItemText, LinkKind, Platform, SettledKind, Status, Uncommitted, Undo } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -7,6 +7,7 @@ export class ApiError extends Error {
 
 type WithData<T = object> = Promise<{ data: Data } & T>;
 export interface Link { from: number; to: number; kind: LinkKind }
+export interface Settle { entries: [SettledKind, string][]; how: 'hide' | 'link' | 'open'; issue?: number }
 export interface Api {
   getData(): Promise<Data>;
   getText(id: number): Promise<ItemText>;
@@ -22,6 +23,7 @@ export interface Api {
   setBlastItems(id: number, items: number[]): WithData;
   moveBlast(id: number, to: number, seen: number[]): WithData<{ message: string; undo: Undo }>;
   deleteBlast(id: number): WithData;
+  settle(change: Settle): WithData<{ message: string; undo: Undo }>;
   addLink(link: Link): WithData;
   removeLink(link: Link): WithData;
   sync(force: boolean): WithData<{ message: string }>;
@@ -74,6 +76,7 @@ export const realApi: Api = {
   setBlastItems: (id, items) => call('PUT', `/api/blasts/${id}/items`, { items }),
   moveBlast: (id, to, seen) => call('POST', `/api/blasts/${id}/move`, { to, seen }),
   deleteBlast: (id) => call('DELETE', `/api/blasts/${id}`),
+  settle: (change) => call('POST', '/api/unlinked', change),
   addLink: (link) => call('POST', '/api/links', link),
   removeLink: (link) => call('DELETE', '/api/links', link),
   sync: (force) => call('POST', '/api/sync', { force }),

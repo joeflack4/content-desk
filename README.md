@@ -85,7 +85,7 @@ All settings, and what to do when something doesn't work: **[docs/setup.md](docs
 | Blasts | Posts that go out together. A blast's priority is the average of its posts, and setting it sets all of them. Its project is that of its posts. **Manual order** sorts them your way: drag a row, or click its number. The app opens here |
 | Content | Every post, video and clip. Opens on the written ones |
 | Issues | Every idea, with or without content |
-| Unlinked | Posts without an issue, and files that belong to no post |
+| Unlinked | Posts without an issue, and files that belong to no post. Link them, or hide what doesn't matter: hidden things don't count |
 
 ### All posts, and priorities
 

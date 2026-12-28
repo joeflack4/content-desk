@@ -26,6 +26,10 @@ export function IssuePanelBody({ issue, data, labels, actions, openItem }: { iss
         </div>
       ))}
       {!items.length && <p className="muted">Nothing made for this idea yet.</p>}
+      {issue.files.length > 0 && <>
+        <h2>Files ({issue.files.length})</h2>
+        {issue.files.map((f) => <p key={f} className="path">{f}</p>)}
+      </>}
       <h2>Description</h2>
       {issue.body ? <div className="preview md" dangerouslySetInnerHTML={{ __html: html }} /> : <p className="muted">No description.</p>}
     </div>

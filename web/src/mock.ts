@@ -43,7 +43,7 @@ export function makeData(): Data {
       url: `https://github.com/example/content/issues/${number}`,
       body: `## Idea\n\nTell the story of **${topic}**.\n\n- What broke\n- What fixed it\n- What we measured\n`,
       creation_priority: lvl(), post_priority: null, effort: pick(['low', 'mid', 'high', null] as const),
-      items: [], created_at: date(), updated_at: date(),
+      items: [], files: [], created_at: date(), updated_at: date(),
     });
   }
 
@@ -113,6 +113,7 @@ export function makeData(): Data {
   return {
     items, issues, labels: LABELS, blasts,
     coverage: {
+      settled: [],
       unlinked_items: items.filter((i) => !i.issues.length).map((i) => i.id),
       unclaimed_files: unclaimed,
       unknown_issues: [{ key: 'posts/old-idea/content.yml', issue: 9999 }],
@@ -328,6 +329,20 @@ export function createMockApi(): Api {
       setBlastItems(id, []);
       data = { ...data, blasts: data.blasts.filter((b) => b.id !== id).map((b) => ({ ...b, manual: b.manual! - (b.manual! > data.blasts.find((x) => x.id === id)!.manual! ? 1 : 0) })) };
       return reply({});
+    },
+    settle: async ({ entries, how, issue }) => {
+      const undo = data;
+      const has = (k: string, key: string) => entries.some((e) => e[0] === k && e[1] === key);
+      const c = data.coverage;
+      const settled = c.settled.filter((x) => !has(x.kind, x.key));
+      if (how !== 'open') settled.push(...entries.map(([kind, key]) => ({ kind, key, issue: how === 'link' ? issue! : null, count: 1, title: data.items.find((i) => i.key === key)?.title ?? key })));
+      const all = makeData().coverage;
+      const open = (kind: string, key: string) => !settled.some((x) => x.kind === kind && x.key === key);
+      data = { ...data, coverage: { ...c, settled,
+        unlinked_items: data.items.filter((i) => !i.issues.length && open('post', i.key)).map((i) => i.id),
+        unclaimed_files: all.unclaimed_files.filter((f) => open('file', f.path) && open('folder', f.folder)),
+        unknown_issues: all.unknown_issues.filter((u) => open('link', `${u.key} #${u.issue}`)) } };
+      return reply({ message: `${{ hide: 'Hidden', link: `Linked to #${issue}`, open: 'Back in the list' }[how]}: ${entries.length}`, undo });
     },
     addLink: async ({ from, to, kind }) => {
       setItems([from], (i) => ({ links: [...i.links, { item: to, kind, out: true }] }));
