@@ -2,11 +2,11 @@ import json
 import subprocess
 
 import pytest
-from conftest import REPO, ROOT, write
+from conftest import POSTS, REPO, ROOT, write
 
 from desk import actions as A
-from desk import backup, db, planning, sync
-from test_desk import ART, B, LI, state
+from desk import backup, chat, chat_tools, db, planning, sync
+from test_desk import ART, B, LI, client, state
 
 FILE = "content-desk/planning.json"
 
@@ -117,6 +117,80 @@ def test_waits_when_the_checkout_is_busy(pushed):
     assert planning.PATH.read_text() == text and (REPO / "posts/a/x.md").read_text() == "x"
     (REPO / "posts/a/x.md").unlink()
     assert backup.save() is True and on_github()[ART]["post_priority"] == 6
+
+
+# ---------- the button that commits a blast's texts ----------
+def press(paths, key=LI):
+    with client() as c:
+        i = state()[0][key]["id"]
+        seen = c.get(f"/api/items/{i}/uncommitted").json()
+        r = c.post(f"/api/items/{i}/commit", json={"paths": paths})
+    return seen, r
+
+
+def test_the_button_commits_only_the_chosen_files(pushed):
+    write("posts/a/social-posts.md", POSTS.replace("feature A", "feature AA"))
+    write("posts/a/pic.png", "not really")
+    write("posts/a/half done.md", "someone's work")
+    write("posts/b/blog-post.md", "# Staged by another agent\n")
+    git("add", "posts/b/blog-post.md")
+    seen, r = press(["posts/a/social-posts.md"])
+    assert seen["pushes"] and sorted((f["path"], f["kind"], f["text"]) for f in seen["files"]) == [
+        ("posts/a/half done.md", "new", True), ("posts/a/pic.png", "new", False), ("posts/a/social-posts.md", "changed", True)]
+    assert r.status_code == 200 and r.json()["message"] == "Committed and pushed 1 file"
+    assert "feature AA" in git("show", "main:posts/a/social-posts.md", at=ROOT / "origin")
+    assert git("show", "--name-only", "--format=%an|%s", "HEAD").splitlines() == ["Sam Doe|posts/a: social-posts.md", "", "posts/a/social-posts.md"]
+    assert set(git("status", "--porcelain", "posts").splitlines()) == {"M  posts/b/blog-post.md", '?? "posts/a/half done.md"', "?? posts/a/pic.png"}
+
+
+def test_a_deleted_file_can_be_committed_and_other_folders_cannot(pushed):
+    write("posts/b/blog-post.md", "# Changed\n")
+    (REPO / ART).unlink()
+    seen, r = press(["posts/b/blog-post.md"])
+    assert [f["kind"] for f in seen["files"]] == ["deleted"] and r.status_code == 409
+    assert press([ART, "../../etc/passwd"])[1].status_code == 409 and press([])[1].status_code == 409
+    assert press([ART])[1].status_code == 200
+    assert ART not in git("ls-tree", "-r", "--name-only", "main", at=ROOT / "origin").splitlines()
+
+
+def test_takes_over_what_is_new_on_github_but_never_over_a_changed_text(pushed):
+    new = POSTS.replace("feature A", "feature AA")
+    write("posts/a/social-posts.md", new)
+    choose(LI, 1)
+    other_agent(pushed, ART, 6, also="posts/new.md")
+    assert press(["posts/a/social-posts.md"])[1].status_code == 200
+    assert (REPO / "posts/new.md").exists() and state()[0][LI]["post_priority"] == 1 and state()[0][ART]["post_priority"] == 6
+    write("posts/a/social-posts.md", new + "\nMine.\n")
+    other_agent(pushed, ART, 5, also="posts/a/social-posts.md")
+    head, before = git("rev-parse", "HEAD"), planning.PATH.read_text()
+    r = press(["posts/a/social-posts.md"])[1]
+    assert r.status_code == 409 and r.json()["detail"].startswith("posts/a/social-posts.md was also changed on GitHub")
+    assert (REPO / "posts/a/social-posts.md").read_text() == new + "\nMine.\n" and git("rev-parse", "HEAD") == head and planning.PATH.read_text() == before
+
+
+def test_the_button_takes_its_commit_back_when_the_push_fails(pushed):
+    write(ART, "# Changed\n\nText.\n")
+    head = git("rev-parse", "HEAD")
+    hook = ROOT / "origin/hooks/pre-receive"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    assert press([ART])[1].status_code == 409
+    assert git("rev-parse", "HEAD") == head and git("status", "--porcelain", ART).strip() == f"M {ART}" and (REPO / ART).read_text() == "# Changed\n\nText.\n"
+
+
+def test_without_a_github_copy_it_only_commits(pushed):
+    git("remote", "remove", "origin")
+    write(ART, "# Changed\n\nText.\n")
+    seen, r = press([ART])
+    assert not seen["pushes"] and r.json()["message"] == "Committed 1 file" and git("status", "--porcelain", ART) == ""
+
+
+def test_the_chat_cannot_commit(pushed, monkeypatch):
+    assert not any("commit" in t["name"] for t in chat_tools.LIST) and not any("commit" in t for t in chat.TOOLS)
+    write(ART, "# Changed\n")
+    monkeypatch.setattr(chat, "LIVE", type("Busy", (), {"settle": lambda s: None, "look_again": lambda s: None, "stop": lambda s, why="": None})())
+    r = press([ART])[1]
+    assert r.status_code == 409 and "answer is finished" in r.json()["detail"]
 
 
 def test_a_removed_blast_stays_removed():

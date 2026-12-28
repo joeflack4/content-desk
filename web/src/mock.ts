@@ -2,7 +2,7 @@
 import { ApiError, type Api } from './api';
 import { countChars, countWords } from './logic/count';
 import { applyPriority, type PriorityChange } from './logic/optimistic';
-import type { ChatChange, ChatMessage, ChatView, Data, Group, Issue, Item, ItemText, Kind, Label, Level, Platform, Status } from './types';
+import type { ChatChange, ChatMessage, ChatView, Data, Group, Issue, Item, ItemText, Kind, Label, Level, Platform, Status, Uncommitted } from './types';
 
 const PROJECTS = ['garden-app', 'trail-maps', 'recipe-box', 'weather-lamp', 'chess-coach', 'bike-log', null];
 const TOPICS = ['offline maps', 'search that forgives typos', 'faster start-up', 'dark mode', 'sharing a recipe', 'planning a bike tour', 'the new icons',
@@ -175,7 +175,10 @@ export function createMockApi(): Api {
   const chats = new Map<string, ChatMessage[]>();
   const chatKey = (id: number, blast: number | null) => (blast === null ? `folder-${textOf(id).item.folder.replace(/\W+/g, '-')}` : `blast-${blast}`);
   const before = new Map<string, { id: number; old: string; now: string }>();
+  const open = new Map<string, Uncommitted['files'][number]>();     // what git doesn't have yet
+  const dirty = (i: Item) => open.set(i.path, { path: i.path, kind: 'changed', text: true });
   const setBody = (id: number, body: string) => {
+    dirty(textOf(id).item);
     const { t } = textOf(id);
     Object.assign(t, { body, version: t.version + 1 });
     setItems([id], (i) => ({ text: body, chars: countChars(body, i.platform), words: countWords(body), updated_at: new Date().toISOString() }));
@@ -214,6 +217,11 @@ export function createMockApi(): Api {
 
   return {
     refresh: () => reply({}),
+    uncommitted: async (id, blast) => (await wait(), { files: [...open.values()].filter((f) => chatView(id, blast).folders.some((x) => f.path.startsWith(`${x}/`))), pushes: true }),
+    commit: async (_id, _blast, paths) => {
+      paths.forEach((p) => open.delete(p));
+      return reply({ message: `Committed and pushed ${paths.length} ${paths.length === 1 ? 'file' : 'files'}` });
+    },
     getChat: async (id, blast) => (await wait(), chatView(id, blast)),
     ask: async (id, blast, text) => {
       await wait();
@@ -252,6 +260,7 @@ export function createMockApi(): Api {
         t.body += '\n\n(Edited on disk by an agent.)';
       }
       if (body.hash !== `v${t.version}`) { await wait(); throw new ApiError(409, 'The file changed on disk since you opened it.'); }
+      dirty(item);
       Object.assign(t, { subject: body.subject, body: body.body, version: t.version + 1 });
       const chars = countChars(t.body, item.platform);
       setItems([id], () => ({ text: t.body, chars, words: countWords(t.body), gaps: item.gaps.filter((g) => t.body.includes(g)), updated_at: new Date().toISOString() }));

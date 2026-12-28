@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Api } from '../api';
-import { blastFor, blocks, fingerprint, shorten } from '../logic/chat';
+import { blocks, fingerprint, shorten } from '../logic/chat';
 import { chatHtml } from '../markdown';
 import type { Store } from '../store';
 import type { ChatChange, ChatMessage, ChatView, Data, Item } from '../types';
 import { Icon } from './ui';
 
-interface Props { item: Item; data: Data; api: Api; store: Store; hidden: boolean; unsaved: boolean; save: () => void }
+interface Props { item: Item; data: Data; api: Api; store: Store; blast: number | null; pickBlast: (id: number) => void; hidden: boolean; unsaved: boolean; save: () => void }
 
 /** A chat with Claude Code on this computer, about the post's blast. It stays when you go to another post of the blast. */
-export function Chat({ item, data, api, store, hidden, unsaved, save }: Props) {
+export function Chat({ item, data, api, store, blast, pickBlast, hidden, unsaved, save }: Props) {
   const { load, mutate, toast } = store;
-  const [picked, setPicked] = useState<number | null>(null);
   const [view, setView] = useState<ChatView | null>(null);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -20,13 +19,11 @@ export function Chat({ item, data, api, store, hidden, unsaved, save }: Props) {
   const list = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const atEnd = useRef(true);
-  const blast = blastFor(item.blasts, picked);
   const last = view?.messages[view.messages.length - 1];
   const running = !!last?.running;
   const key = view?.key;
 
   useEffect(() => { if (!hidden) { setUsed(true); box.current?.focus(); } }, [hidden]);
-  useEffect(() => { if (blast !== picked) setPicked(blast); }, [blast, picked]);
 
   const look = useCallback(() => {
     let off = false;
@@ -76,7 +73,7 @@ export function Chat({ item, data, api, store, hidden, unsaved, save }: Props) {
     <section className="chat" hidden={hidden} aria-label="Chat">
       <header>
         {names.length > 1
-          ? <select aria-label="Blast" data-tip="This post is in several blasts. Each has its own chat" value={blast ?? ''} onChange={(e) => setPicked(Number(e.target.value))}>{names.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+          ? <select aria-label="Blast" data-tip="This post is in several blasts. Each has its own chat" value={blast ?? ''} onChange={(e) => pickBlast(Number(e.target.value))}>{names.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
           : <h2 data-cut>{view?.name ?? names[0]?.name ?? item.folder}</h2>}
         <span className="grow" />
         <button type="button" className="icon-btn" aria-label="Read this blast's files again" data-tip="Read this blast's files again" onClick={() => void refresh()}><Icon name="sync" /></button>

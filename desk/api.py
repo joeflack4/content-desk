@@ -88,6 +88,11 @@ async def problem(_, e: A.Problem):
     return JSONResponse({"detail": str(e)}, e.status)
 
 
+@app.exception_handler(backup.Later)
+async def later(_, e: backup.Later):
+    return JSONResponse({"detail": str(e)}, 409)
+
+
 def change(work, **extra) -> dict:
     """Runs one change, keeps planning.json in step, and returns the new state of everything."""
     with chat.aside(), db.session() as s:
@@ -177,6 +182,10 @@ class Chat(BaseModel):
 
 class ChatChange(Chat):
     change: str
+
+
+class Paths(BaseModel):
+    paths: list[str]
 
 
 class Sync(BaseModel):
@@ -290,6 +299,26 @@ def refresh(id_: int, blast: int | None = None):
         folders = chat.About(s, one(s, Item, id_), blast).folders
     chat.commit(folders)
     return all_data()
+
+
+@app.get("/api/items/{id_}/uncommitted")
+def get_uncommitted(id_: int, blast: int | None = None):
+    with db.session() as s:
+        folders = chat.About(s, one(s, Item, id_), blast).folders
+    return {"files": backup.uncommitted(folders), "pushes": backup.remote()}
+
+
+@app.post("/api/items/{id_}/commit")
+def commit(id_: int, b: Paths, blast: int | None = None):
+    """Only from the page: the chat has no tool for this."""
+    if chat.LIVE:
+        raise A.Conflict("Wait until Claude's answer is finished")
+    with db.session() as s:
+        about = chat.About(s, one(s, Item, id_), blast)
+        name, folders = about.name, about.folders
+    message = backup.commit_texts(folders, b.paths, name)
+    chat.commit(folders)                # GitHub may have had something new
+    return all_data(message=message)
 
 
 def all_data(**extra) -> dict:

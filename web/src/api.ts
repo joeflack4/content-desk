@@ -1,5 +1,5 @@
 import type { PriorityChange } from './logic/optimistic';
-import type { ChatMessage, ChatView, Data, ItemText, LinkKind, Platform, Status, Undo } from './types';
+import type { ChatMessage, ChatView, Data, ItemText, LinkKind, Platform, Status, Uncommitted, Undo } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -27,6 +27,8 @@ export interface Api {
   push(): WithData<{ message: string }>;
   fileUrl(path: string): string;
   refresh(id: number, blast: number | null): WithData;
+  uncommitted(id: number, blast: number | null): Promise<Uncommitted>;
+  commit(id: number, blast: number | null, paths: string[]): WithData<{ message: string }>;
   getChat(id: number, blast: number | null): Promise<ChatView>;
   ask(id: number, blast: number | null, text: string): Promise<ChatView>;
   /** Calls `grow` each time the answer grows, then `end`. Returns a way to stop looking. */
@@ -76,6 +78,8 @@ export const realApi: Api = {
   push: () => call('POST', '/api/github/push'),
   fileUrl: (path) => (path.startsWith('/api/') ? path : `/api/file?path=${encodeURIComponent(path)}`),
   refresh: (id, blast) => call('POST', `/api/items/${id}/refresh${withBlast(blast, '?')}`, {}),
+  uncommitted: (id, blast) => call('GET', `/api/items/${id}/uncommitted${withBlast(blast, '?')}`),
+  commit: (id, blast, paths) => call('POST', `/api/items/${id}/commit${withBlast(blast, '?')}`, { paths }),
   getChat: (id, blast) => call('GET', `/api/chat?item=${id}${withBlast(blast, '&')}`),
   ask: (id, blast, text) => call('POST', '/api/chat', { item: id, blast, text }),
   watch: (key, grow, end) => {
