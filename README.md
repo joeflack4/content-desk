@@ -154,7 +154,7 @@ uv run alembic revision --autogenerate -m "what changed"   # after a change to d
 
 `./run.sh demo` runs everything on the content in [example/](example/README.md). `http://127.0.0.1:8765/?mock` shows only the interface, with 260 random posts. `tools/pictures.mjs` makes the pictures and clips again after a change that shows. `DESK_REPO` and `DESK_DATA` use another content folder and database, and `DESK_NO_GITHUB=1` keeps everything on this computer.
 
-**Before each push**, the hook reads what would become public, and refuses email addresses, paths with user names, keys and databases. Put names that must stay private in `~/.config/content-desk/private-words.txt`, one on each line.
+**Before each push**, the hook reads what would become public, and refuses email addresses in files and commit messages, paths with user names, keys and databases. Your own address as a commit's author or committer is fine. Put names that must stay private in `~/.config/content-desk/private-words.txt`, one on each line.
 
 ## License
 
