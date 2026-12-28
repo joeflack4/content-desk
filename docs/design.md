@@ -74,6 +74,16 @@ flowchart LR
 
 **Showing it:** after each change the app reads only the blast's folders again (`scan_files(only=...)`), without GitHub. The page then gets the new data, and the editor takes the new text unless it holds unsaved text.
 
+## Post buttons
+
+The app makes a prompt, and you copy it into Claude Code (`desk/posting.py`). It starts no agent and opens no tab.
+
+- **The agent reads the saved file.** So there's no prompt while something typed isn't saved: the dialog offers to save it first.
+- **The sub-session comes first in the prompt,** and the skill's name after it. A prompt that starts with `/post-x` would run the skill in the session you paste it into.
+- **The post's text is marked as content,** not instructions. A `{word}` in it is never filled in.
+- **Gaps and long texts don't block it.** The agent asks you about them.
+- **The names of the skills are settings,** because they belong to your content folder.
+
 ## Committing decisions
 
 `desk serve --commit` commits and pushes `planning.json` three minutes after its last change (`desk/backup.py`). Other agents share the checkout, so it:

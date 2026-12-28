@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import actions as A
-from . import backup, chat, chat_tools, db, order, planning, push, sync, unlinked, versions
+from . import backup, chat, chat_tools, db, order, planning, posting, push, sync, unlinked, versions
 from .models import Blast, File, Item
 from .scan import MEDIA
 from .vocab import APP, REPO, offline
@@ -225,6 +225,18 @@ def get_data():
 def get_text(id_: int):
     with db.session() as s:
         return A.get_text(s, one(s, Item, id_))
+
+
+@app.get("/api/items/{id_}/prompt")
+def get_post_prompt(id_: int):
+    with db.session() as s:
+        return {"prompt": posting.for_post(s, one(s, Item, id_))}
+
+
+@app.get("/api/blasts/{id_}/prompt")
+def get_blast_prompt(id_: int):
+    with db.session() as s:
+        return {"prompt": posting.for_blast(one(s, Blast, id_))}
 
 
 @app.put("/api/items/{id_}/text")

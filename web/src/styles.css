@@ -272,6 +272,13 @@ dialog::backdrop { background: rgb(4 6 10 / .65); }
 dialog h2 { font-size: 15px; margin-bottom: 8px; }
 dialog .field { margin-bottom: 10px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.not-ready { color: var(--warn); }
+.post-line > span, .posts + .line > span { font-size: 12px; }
+dialog.prompt { width: min(680px, calc(100vw - 32px)); }
+dialog.prompt p { margin: 0 0 8px; }
+dialog.prompt ul { margin: 2px 0 8px; padding-left: 20px; }
+dialog.prompt textarea { width: 100%; height: min(320px, 45vh); padding: 10px; font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+dialog.prompt .dialog-actions { align-items: center; }
 .keys { margin: 0; }
 .keys div { display: flex; gap: 12px; padding: 3px 0; }
 .keys dt { width: 140px; flex: none; }

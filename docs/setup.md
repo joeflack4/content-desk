@@ -34,6 +34,7 @@ They're in `content-desk/config.yml` in your content folder. Commit that file wi
 | `chat_model` | `sonnet` | The model for the chat |
 | `branch` | `main` | The branch that `--commit` and the Commit button work on |
 | `commit_as` | git's own | `{name: ..., email: ...}` for the commits that the app makes |
+| `posting` | a prompt that says what to do | The skills that **Post to ...** and **Post All** name. [More](#posting) |
 
 ### Your own folders
 
@@ -116,6 +117,43 @@ The log is `~/Library/Logs/content-desk.log`.
 Install [Claude Code](https://claude.com/claude-code), run `claude` once in a terminal, and sign in with `/login`. The chat tells you if it's missing, signed out or too old.
 
 `content-desk/blast-agent.md` in your content folder is what it's told: how you write, what it must never do. Change it as you like. To give the same instructions to other agents, `uv run desk agents` puts an `AGENTS.md` that points there in every content folder.
+
+## Posting
+
+**Post to ...** and **Post All** show a prompt to copy into Claude Code. It says to start an Opus sub-session, to work in your content folder, and to stop before the last button. The agent needs a way to use your browser, such as Claude in Chrome.
+
+Do you have skills that fill in a post? Then the prompt names them. Leave out the ones you don't have:
+
+```yaml
+posting:
+  skills:
+    x: /post-x
+    linkedin: /post-linkedin
+    bluesky: /post-bluesky
+    medium: /post-medium
+    youtube: /post-youtube
+    all: /post-blast           # for Post All
+```
+
+You can also write the prompts yourself:
+
+```yaml
+posting:
+  post: |
+    Use {skill} for the post {id} in {folder}. Stop before the last button.
+    {text}
+  blast: |
+    Use {skill} for the blast {id}, "{name}", in {folder}. Stop before the last button of each:
+    {posts}
+```
+
+| In | Filled in by the app |
+|---|---|
+| both | `{skill}`, `{how}` (which skill to use, or what to do without one), `{folder}`, `{id}` (the number on screen) |
+| `post` | `{title}`, `{platform}`, `{key}` (its file and heading), `{text}` |
+| `blast` | `{name}`, `{posts}` (a list of what's still to post) |
+
+There's no prompt for a post that's posted or parked, or that has no platform. Clips aren't posted on their own.
 
 ## Commands
 

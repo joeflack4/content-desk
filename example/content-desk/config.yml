@@ -5,3 +5,5 @@ folders:
   - posts/*
 not_content:
   - issues.json
+posting:                        # the skills that Post to ... and Post All name. Made up, as everything here
+  skills: {medium: /post-medium, linkedin: /post-linkedin, x: /post-x, bluesky: /post-bluesky, youtube: /post-youtube, all: /post-blast}

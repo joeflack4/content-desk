@@ -1,5 +1,5 @@
 import type { PriorityChange } from './logic/optimistic';
-import type { Audience, ChatMessage, ChatView, Data, ItemText, LinkKind, Platform, SettledKind, Status, Uncommitted, Undo } from './types';
+import type { Audience, ChatMessage, ChatView, Data, ItemText, LinkKind, Platform, Prompt, SettledKind, Status, Uncommitted, Undo } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -11,6 +11,8 @@ export interface Settle { entries: [SettledKind, string][]; how: 'hide' | 'link'
 export interface Api {
   getData(): Promise<Data>;
   getText(id: number): Promise<ItemText>;
+  postPrompt(id: number): Promise<Prompt>;
+  blastPrompt(id: number): Promise<Prompt>;
   saveText(id: number, body: { subject: string; body: string; hash: string; together?: boolean }): WithData<{ text: ItemText }>;
   addVersion(id: number, version: { platform: Platform; subject: string; body: string }): WithData<{ id: number }>;
   deleteItem(id: number): WithData;
@@ -64,6 +66,8 @@ const withBlast = (blast: number | null, first: string) => (blast === null ? '' 
 export const realApi: Api = {
   getData: () => call('GET', '/api/data'),
   getText: (id) => call('GET', `/api/items/${id}/text`),
+  postPrompt: (id) => call('GET', `/api/items/${id}/prompt`),
+  blastPrompt: (id) => call('GET', `/api/blasts/${id}/prompt`),
   saveText: (id, body) => call('PUT', `/api/items/${id}/text`, body),
   addVersion: (id, version) => call('POST', `/api/items/${id}/versions`, version),
   deleteItem: (id) => call('DELETE', `/api/items/${id}`),

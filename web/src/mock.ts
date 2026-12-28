@@ -252,6 +252,16 @@ export function createMockApi(): Api {
     },
     getData: async () => (await reply({})).data,
     getText: async (id) => (await wait(), itemText(id)),
+    postPrompt: async (id) => {
+      await wait();
+      const { item, t } = textOf(id);
+      return { prompt: `Start a sub-session with the latest Opus model, and have it handle all of this:\n\nUse the skill /post-${item.platform} for the post with ID ${item.number}.\n\n<post>\n${t.body}\n</post>\n` };
+    },
+    blastPrompt: async (id) => {
+      await wait();
+      const b = data.blasts.find((x) => x.id === id)!;
+      return { prompt: `Start a sub-session with the latest Opus model, and have it handle all of this:\n\nUse the skill /post-blast for the blast with ID ${b.number}: "${b.name}".\n` };
+    },
     saveText: async (id, body) => {
       const { item, t } = textOf(id);
       // Post 7 changes "on disk" once, to show the conflict screen.

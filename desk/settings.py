@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
@@ -14,6 +15,11 @@ import yaml
 APP = Path(__file__).resolve().parent.parent
 FOLDER = "content-desk"         # in the content folder: the settings and the decisions
 NONE_YET = "Content Desk doesn't know your content folder yet. Run: uv run desk init <folder>"
+
+
+# What a prompt of your own can hold. See posting.py
+HOLES = {"post": {"how", "skill", "folder", "title", "platform", "id", "key", "text"}, "blast": {"how", "skill", "folder", "name", "id", "posts"}}
+POSTS_ON = {"medium", "linkedin", "x", "bluesky", "youtube", "all"}
 
 
 def home(name: str, usual: str) -> Path:
@@ -40,6 +46,21 @@ def data_folder() -> Path:
     return Path(os.environ.get("DESK_DATA") or home("XDG_DATA_HOME", ".local/share")).expanduser().resolve()
 
 
+def posting(path: Path, given: dict) -> dict:
+    """The setting with all its parts there. A mistake in it is named, as for the others."""
+    wrong = lambda what: SystemExit(f"{path}: {what}")
+    if not isinstance(given, dict) or (unknown := set(given) - {"skills", *HOLES}):
+        raise wrong(f"unknown setting {', '.join(sorted(f'posting.{x}' for x in unknown))}" if isinstance(given, dict) else "posting has to be a list of names and values")
+    skills = given.get("skills") or {}
+    if not isinstance(skills, dict) or set(skills) - POSTS_ON or not all(isinstance(x, str) for x in skills.values()):
+        raise wrong(f"posting.skills takes a skill's name for each of: {', '.join(sorted(POSTS_ON))}")
+    for name, holes in HOLES.items():
+        text = given.get(name) or ""
+        if not isinstance(text, str) or set(re.findall(r"\{(\w+)\}", text)) - holes:
+            raise wrong(f"posting.{name} is a text that can hold {', '.join('{' + x + '}' for x in sorted(holes))}")
+    return {"skills": skills, "post": given.get("post") or "", "blast": given.get("blast") or ""}
+
+
 @dataclass
 class Settings:
     github: str = ""                                                 # owner/repo whose issues are the ideas. Empty: no GitHub
@@ -57,6 +78,7 @@ class Settings:
     chat_model: str = "sonnet"
     branch: str = "main"
     commit_as: dict[str, str] = field(default_factory=dict)          # name and email, if not git's own
+    posting: dict = field(default_factory=dict)                      # skills, and the words of the prompts to post with
 
     @classmethod
     def read(cls, repo: Path) -> "Settings":
@@ -67,5 +89,6 @@ class Settings:
         s = cls(**{k: v for k, v in d.items() if v is not None})
         if s.github and s.github.count("/") != 1:
             raise SystemExit(f"{path}: github has to be owner/repo")
+        s.posting = posting(path, s.posting)
         s.one_story = s.folders if s.one_story is None else s.one_story
         return s
