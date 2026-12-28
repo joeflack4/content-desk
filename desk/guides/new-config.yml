@@ -1,0 +1,22 @@
+# Content Desk's settings for this content folder. Everything is optional. All of them: docs/setup.md in Content Desk.
+
+# Whose issues are your ideas. Without it, the app works with the files only.
+# github: you/your-content
+
+# What the chat calls you.
+# name: Sam
+
+# Each folder that matches is a content folder: one story, with its posts. The first match wins.
+folders:
+  - posts/*
+
+# Not content, so not listed under Unlinked. (* also matches folders below.)
+not_content:
+  - docs/*
+
+# A word in the path that says which project a story is about.
+# projects:
+#   garden: garden-app
+
+# Whose name goes on the commits that Content Desk makes. Without it: git's own setting.
+# commit_as: {name: Sam Doe, email: sam@example.com}

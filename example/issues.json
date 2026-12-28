@@ -1,0 +1,42 @@
+{
+ "about": "What the demo shows as GitHub issues. Made up, like everything in this folder.",
+ "labels": {
+  "trail-maps": ["1f9d55", "Project: a hiking app"],
+  "recipe-box": ["d9822b", "Project: a cooking app"],
+  "garden-app": ["6b8e23", "Project: a gardening app"],
+  "weather-lamp": ["3b82c4", "Project: a lamp"],
+  "article": ["0e8a16", "Format: a long piece"],
+  "video": ["1d76db", "Format: a video"],
+  "social": ["5319e7", "Format: a short post"],
+  "devlog": ["fbca04", "Type: what we did"],
+  "lessons-learned": ["d93f0b", "Type: what went wrong, and what it taught us"],
+  "announcement": ["c5def5", "Type: something new"],
+  "how-to": ["bfdadc", "Type: do it yourself"],
+  "design": ["006b75", "Topic: how it looks and works"],
+  "testing": ["b60205", "Topic: finding out what is broken"],
+  "setup": ["ededed", "Not content: something to set up"]
+ },
+ "issues": [
+  {"number": 12, "title": "Maps that work without a signal", "body": "Hikers lose their signal where they need the map most. The first version saved what they had looked at, and failed on the first real walk.\n\n- What we tried first\n- The strip along the route\n- What it still doesn't know", "state": "OPEN", "createdAt": "2026-10-01T09:00:00Z", "updatedAt": "2026-10-01T09:00:00Z", "labels": ["trail-maps", "article", "video", "priority:very-high", "effort:mid"]},
+  {"number": 15, "title": "Reminders that check the weather first", "body": "The app told people to water their plants in the rain.", "state": "OPEN", "createdAt": "2026-10-05T09:00:00Z", "updatedAt": "2026-10-05T09:00:00Z", "labels": ["garden-app", "social", "lessons-learned", "priority:mid", "effort:low"]},
+  {"number": 18, "title": "Search that forgives typos", "body": "61% of the empty searches were typos. No search service needed.", "state": "OPEN", "createdAt": "2026-10-09T09:00:00Z", "updatedAt": "2026-10-09T09:00:00Z", "labels": ["recipe-box", "article", "how-to", "priority:high", "effort:mid"]},
+  {"number": 21, "title": "Dinner from what you have", "body": "Tick what's in your kitchen. Also tell the story of the camera that thought a lemon was an egg.", "state": "OPEN", "createdAt": "2026-10-13T09:00:00Z", "updatedAt": "2026-10-13T09:00:00Z", "labels": ["recipe-box", "article", "video", "announcement", "priority:high", "effort:high"]},
+  {"number": 24, "title": "Devlog: two weeks of Recipe Box", "body": "Search and kitchen in one short video.", "state": "OPEN", "createdAt": "2026-10-17T09:00:00Z", "updatedAt": "2026-10-17T09:00:00Z", "labels": ["recipe-box", "video", "devlog", "priority:mid", "effort:low"]},
+  {"number": 27, "title": "The lamp that had too many colors", "body": "Eleven colors, then one.", "state": "OPEN", "createdAt": "2026-10-21T09:00:00Z", "updatedAt": "2026-10-21T09:00:00Z", "labels": ["weather-lamp", "social", "design", "lessons-learned", "priority:mid-high", "effort:low"]},
+  {"number": 30, "title": "Where a hiking app's battery goes", "body": "It wasn't the screen.", "state": "OPEN", "createdAt": "2026-10-25T09:00:00Z", "updatedAt": "2026-10-25T09:00:00Z", "labels": ["trail-maps", "article", "testing", "priority:mid-low", "effort:mid"]},
+  {"number": 33, "title": "Largest text size, for a day", "body": "23 screens in three apps.", "state": "OPEN", "createdAt": "2026-10-29T09:00:00Z", "updatedAt": "2026-10-29T09:00:00Z", "labels": ["social", "design", "testing", "priority:high", "effort:low"]},
+  {"number": 36, "title": "Closed paths on the map", "body": "Lists from 14 parks. Where there is none, say so.", "state": "CLOSED", "createdAt": "2026-11-02T09:00:00Z", "updatedAt": "2026-11-02T09:00:00Z", "labels": ["trail-maps", "social", "announcement", "priority:mid", "effort:low"]},
+  {"number": 39, "title": "How we test an app on a mountain", "body": "Two phones, one power bank, and a list of 12 things to try before lunch.", "state": "OPEN", "createdAt": "2026-11-06T09:00:00Z", "updatedAt": "2026-11-06T09:00:00Z", "labels": ["trail-maps", "video", "testing", "priority:very-high", "effort:high"]},
+  {"number": 41, "title": "Ten features that we removed", "body": "What people wrote to us afterwards.", "state": "OPEN", "createdAt": "2026-11-10T09:00:00Z", "updatedAt": "2026-11-10T09:00:00Z", "labels": ["article", "lessons-learned", "priority:high", "effort:mid"]},
+  {"number": 43, "title": "Share a recipe with somebody who doesn't have the app", "body": "A page that works everywhere, and prints well.", "state": "OPEN", "createdAt": "2026-11-14T09:00:00Z", "updatedAt": "2026-11-14T09:00:00Z", "labels": ["recipe-box", "social", "announcement", "priority:mid-high", "effort:low"]},
+  {"number": 44, "title": "Reading 1,200 failed searches in one afternoon", "body": "How to sort them, and what to leave out for privacy.", "state": "OPEN", "createdAt": "2026-11-18T09:00:00Z", "updatedAt": "2026-11-18T09:00:00Z", "labels": ["recipe-box", "article", "how-to", "priority:mid", "effort:mid"]},
+  {"number": 46, "title": "A garden calendar that knows your balcony", "body": "North side, no sun, two pots.", "state": "OPEN", "createdAt": "2026-11-22T09:00:00Z", "updatedAt": "2026-11-22T09:00:00Z", "labels": ["garden-app", "article", "design", "priority:mid", "effort:high"]},
+  {"number": 48, "title": "Build your own weather lamp", "body": "Parts, code and the case. About an evening.", "state": "OPEN", "createdAt": "2026-11-26T09:00:00Z", "updatedAt": "2026-11-26T09:00:00Z", "labels": ["weather-lamp", "article", "how-to", "priority:mid-high", "effort:high"]},
+  {"number": 50, "title": "Why the map is green now", "body": "Red paths on a red map were hard to see for one in twelve men.", "state": "OPEN", "createdAt": "2026-11-30T09:00:00Z", "updatedAt": "2026-11-30T09:00:00Z", "labels": ["trail-maps", "social", "design", "priority:low", "effort:low"]},
+  {"number": 52, "title": "What a support letter should look like", "body": "Three questions that save a week.", "state": "OPEN", "createdAt": "2026-12-04T09:00:00Z", "updatedAt": "2026-12-04T09:00:00Z", "labels": ["article", "how-to", "priority:mid-low", "effort:low"]},
+  {"number": 54, "title": "Photos of plants, sorted by themselves", "body": "By bed, not by date.", "state": "OPEN", "createdAt": "2026-12-08T09:00:00Z", "updatedAt": "2026-12-08T09:00:00Z", "labels": ["garden-app", "video", "announcement", "priority:low", "effort:mid"]},
+  {"number": 57, "title": "A release on a Friday", "body": "We did it once.", "state": "OPEN", "createdAt": "2026-12-12T09:00:00Z", "updatedAt": "2026-12-12T09:00:00Z", "labels": ["social", "lessons-learned", "priority:mid", "effort:low"]},
+  {"number": 60, "title": "Set up the camera and the microphone", "body": "Before the first video.", "state": "OPEN", "createdAt": "2026-12-16T09:00:00Z", "updatedAt": "2026-12-16T09:00:00Z", "labels": ["setup", "priority:high", "effort:low"]},
+  {"number": 61, "title": "Make a page for all our posts", "body": "One address to link to.", "state": "OPEN", "createdAt": "2026-12-20T09:00:00Z", "updatedAt": "2026-12-20T09:00:00Z", "labels": ["setup", "priority:mid", "effort:mid"]}
+ ]
+}

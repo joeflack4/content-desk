@@ -10,5 +10,22 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 
 /** An answer in the chat. Without pictures: loading one could send words from the repo to somebody's server. */
 export const chatHtml = (markdown: string) => DOMPurify.sanitize(marked.parse(markdown, { async: false }), { FORBID_TAGS: ['img', 'picture', 'source', 'video', 'audio', 'svg', 'style', 'form', 'input', 'button'], FORBID_ATTR: ['style', 'background', 'poster'] });
+const clean = (html: string) => DOMPurify.sanitize(html, { FORBID_TAGS: ['style', 'form', 'input', 'button'], FORBID_ATTR: ['style'] });
+
 /** A post or an issue. The server's content policy keeps it from loading pictures from other sites: see api.py. */
-export const toHtml = (markdown: string) => DOMPurify.sanitize(marked.parse(markdown, { async: false }), { FORBID_TAGS: ['style', 'form', 'input', 'button'], FORBID_ATTR: ['style'] });
+export const toHtml = (markdown: string) => clean(marked.parse(markdown, { async: false }));
+
+/** The same, with the pictures that lie beside the text. */
+export const toPreview = (markdown: string, folder: string) => toHtml(markdown.replace(/(!\[[^\]]*\]\()([^)\s]+)/g, (_, start, path) => start + fileUrl(folder, path)));
+
+/** Where the app serves a file. Full addresses, and paths out of the repo, stay as they are. */
+export function fileUrl(folder: string, path: string): string {
+  if (/^([a-z][\w+.-]*:|\/|#)/i.test(path)) return path;
+  const at: string[] = folder.split('/');
+  for (const x of path.split('/')) {
+    if (x === '..') { if (!at.length) return path; at.pop(); } else if (x !== '.') at.push(x);
+  }
+  let file = at.join('/');
+  try { file = decodeURI(file); } catch { /* a % that's part of the name */ }
+  return `api/file?path=${encodeURIComponent(file)}`;
+}

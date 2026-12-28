@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import json
 import subprocess
+from pathlib import Path
 
-from .vocab import GITHUB, LEVELS, POST_COLORS, PREFIX
+from .vocab import EXAMPLE, GITHUB, LEVELS, POST_COLORS, PREFIX
 
 OWNER, _, NAME = GITHUB.partition("/")
 
@@ -43,8 +44,18 @@ BOARDS}}}}"""
 BOARDS = """projectItems(first:10){nodes{id project{id} fieldValueByName(name:"Priority"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}"""
 
 
+def example() -> dict:
+    """issues.json of the demo, in the form that GitHub answers in."""
+    d = json.loads(Path(EXAMPLE).read_text())
+    label = lambda n: {"id": n, "name": n, "color": d["labels"].get(n, ["ededed", ""])[0], "description": d["labels"].get(n, ["", ""])[1]}
+    return {"labels": [*d["labels"], *(p + w for p in PREFIX.values() for w in LEVELS.values())],
+            "issues": [{**x, "id": str(x["number"]), "url": f"https://github.com/{GITHUB}/issues/{x['number']}", "labels": {"nodes": [label(n) for n in x["labels"]]}, "projectItems": {"nodes": []}} for x in d["issues"]]}
+
+
 def issues(since: str | None = None) -> tuple[list[dict], int]:
     """Issues with labels and board fields: all of them, or only the ones changed since then. Also how many calls it took."""
+    if EXAMPLE:
+        return [] if since else example()["issues"], 0
     out, after, calls, boards = [], None, 0, BOARDS
     while True:
         calls += 1
@@ -68,6 +79,8 @@ SETTINGS = """query($owner:String!,$name:String!,$boards:[ID!]!){
 
 def settings(board_ids: list[str]) -> dict:
     """The ids needed to change things: {repo, labels: {name: id}, boards: {id: {field, title, options: [...]}}}."""
+    if EXAMPLE:
+        return {"repo": "", "labels": {n: n for n in example()["labels"]}, "boards": {}}
     d = graphql(SETTINGS, owner=OWNER, name=NAME, boards=board_ids)
     boards = {p["id"]: {"field": p["field"]["id"], "title": p["title"], "number": p["number"], "options": p["field"]["options"]}
               for p in d["nodes"] if p and p.get("field")}
@@ -85,6 +98,8 @@ def create_labels(repo: str, have: dict[str, str]) -> dict[str, str]:
 
 def change_labels(changes: list[dict]) -> None:
     """changes: {issue, add: [label ids], remove: [label ids], boards: [{project, item, field, option or None}]}. All in one call."""
+    if EXAMPLE:
+        return
     parts = []
     for i, c in enumerate(changes):
         q = json.dumps

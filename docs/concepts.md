@@ -13,6 +13,10 @@
 
 ## How they fit together
 
+One blast, opened: an article, its three short posts and a video, in the order they go out.
+
+![A blast with five posts](images/blasts.png)
+
 ```mermaid
 erDiagram
     ISSUE }o--o{ LABEL : has
