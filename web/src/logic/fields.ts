@@ -145,6 +145,7 @@ export function blastRows(data: Data): BlastRow[] {
 
 export const BLAST_FIELDS: FieldDef<BlastRow>[] = [
   { id: 'id', label: 'ID', type: 'number', get: (r) => r.blast.number },
+  { id: 'manual', label: 'Manual priority', type: 'priority', get: (r) => (r.blast.manual === null ? null : String(r.blast.manual)), sortValue: (r) => r.blast.manual },
   fixed<BlastRow>('audience', 'Audience', AUDIENCES, (r) => r.blast.audience, (v) => AUDIENCE_NAMES[v] ?? v),
   { id: 'project', label: 'Project', type: 'text', get: (r) => r.project },
   { id: 'name', label: 'Blast', type: 'text', get: (r) => r.blast.name },

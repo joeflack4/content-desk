@@ -82,7 +82,7 @@ All settings, and what to do when something doesn't work: **[docs/setup.md](docs
 
 | Page | What for |
 |---|---|
-| Blasts | Posts that go out together. A blast's priority is the average of its posts, and setting it sets all of them. Its project is that of its posts. The app opens here |
+| Blasts | Posts that go out together. A blast's priority is the average of its posts, and setting it sets all of them. Its project is that of its posts. **Manual order** sorts them your way: drag a row, or click its number. The app opens here |
 | Content | Every post, video and clip. Opens on the written ones |
 | Issues | Every idea, with or without content |
 | Unlinked | Posts without an issue, and files that belong to no post |
@@ -147,7 +147,8 @@ The app only answers your own computer, and has no password. Anybody who can log
 ```bash
 git config core.hooksPath .githooks         # refuses to push private things
 uv run pytest                               # server
-cd web && npm ci && npx vitest run          # interface
+cd web && npm ci && npm test                # interface
+cd web && npx playwright install chromium && npm run e2e   # in a real browser, on the demo's content
 cd web && npm run dev                       # with "./run.sh --no-open" running
 uv run alembic revision --autogenerate -m "what changed"   # after a change to desk/models.py
 ```

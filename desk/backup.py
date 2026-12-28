@@ -45,7 +45,14 @@ def merge(base: dict, ours: dict, theirs: dict) -> dict:
     links = lambda d: {tuple(x): x for x in d.get("links", [])}
     top = [d.get("last_id", {}) for d in (ours, theirs)]
     return {"last_id": {k: max(t.get(k, 0) for t in top) for k in ("item", "blast")}, "items": each(*(d.get("items", {}) for d in (base, ours, theirs))), "ideas": each(*(d.get("ideas", {}) for d in (base, ours, theirs))),
-            "blasts": list(each(slugs(base), slugs(ours), slugs(theirs)).values()), "links": list(each(links(base), links(ours), links(theirs)).values())}
+            "manual_order": merge_order(*(d.get("manual_order", []) for d in (base, ours, theirs))), "blasts": list(each(slugs(base), slugs(ours), slugs(theirs)).values()), "links": list(each(links(base), links(ours), links(theirs)).values())}
+
+
+def merge_order(base: list, ours: list, theirs: list) -> list:
+    """The order isn't merged row by row, which would mix two orders into one that nobody chose. If blasts were moved in
+    the app, its order counts, else the other one. A blast that's missing from it gets its place when it's saved."""
+    was, now = [x for x in base if x in ours], [x for x in ours if x in base]
+    return ours if was != now or not theirs else theirs
 
 
 def remote() -> bool:

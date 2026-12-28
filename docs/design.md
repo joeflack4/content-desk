@@ -9,7 +9,7 @@ Content Desk is a local app for one person: see every idea and every piece of co
 | Ideas, labels, creation priority | GitHub issues | Already there. Agents and boards use them |
 | The text of a post | Its own file in your content folder | Agents and git already work with these files. The editor changes the file |
 | Which issue a file belongs to | `content.yml` in the file's folder (or `issue` / `issues` in a clip's own JSON) | The link sits beside the asset, so it survives moves and shows up in a diff |
-| Post priority, status, audience, blasts, links between posts, and the IDs of posts and blasts | `content-desk/planning.json` in your content folder | Decisions made in the app. Plain text, so git can merge it |
+| Post priority, status, audience, blasts, links between posts, the IDs of posts and blasts, and the manual order | `content-desk/planning.json` in your content folder | Decisions made in the app. Plain text, so git can merge it |
 | Settings about your content | `content-desk/config.yml` in your content folder | They belong to the content, and are as private as it is |
 | Which folder that is | `~/.config/content-desk/config.yml` | Different on each computer |
 | Chats, and copies of deleted texts | `~/.local/share/content-desk/`, one file each | Only on this computer: not in git |

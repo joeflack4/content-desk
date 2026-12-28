@@ -221,7 +221,7 @@ pre { white-space: pre-wrap; font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo
 .page > * { max-width: 1100px; margin-left: auto; margin-right: auto; }
 .page.wide > *, .page.blasts > .page-head { max-width: none; }  /* so the Table/Panel switch stays in place */
 .blast-table { overflow-x: auto; }
-.blast-table table { min-width: 780px; }
+.blast-table table { min-width: 860px; }
 .blast-table th { position: static; }
 .opener { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding: 0; background: none; border: 0; text-align: left; font-weight: 600; cursor: pointer; }
 .opener .icon { color: var(--muted); }
@@ -245,6 +245,17 @@ tr.inside > td > p { margin: 2px 0 8px; color: var(--muted); }
 .list .path { max-width: 280px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .meta { font-size: 12px; }
 .grip { cursor: grab; color: var(--muted); display: inline-flex; }
+td .grip { padding: 4px 2px; border-radius: 4px; margin-left: -4px; }
+td .grip:hover { color: var(--text); background: var(--hover); }
+.btn[aria-pressed=true] { background: var(--selected); border-color: var(--accent); }
+.c-manual > div { display: flex; align-items: center; gap: 8px; }
+.blast-table .cell-btn.num { min-width: 28px; text-align: left; }
+.blast-table tr.dragging td { opacity: .4; }
+.blast-table tr.drop-above > td { box-shadow: inset 0 2px 0 var(--accent); }
+.blast-table tr.drop-below > td { box-shadow: inset 0 -2px 0 var(--accent); }
+.blast-table.moving { opacity: .55; cursor: progress; }
+.menu.place { flex-direction: row; align-items: center; gap: 8px; padding: 4px; }
+.menu.place input { width: 62px; }
 .all { padding: 4px; color: var(--muted); }
 .files li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 4px 3px 20px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .empty { text-align: center; padding: 40px 16px; color: var(--muted); }

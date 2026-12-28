@@ -20,6 +20,7 @@ export interface Api {
   createBlast(blast: { name: string; description?: string; items?: number[]; audience?: Audience; project?: string }): WithData<{ id: number }>;
   patchBlast(id: number, patch: { name?: string; description?: string; audience?: Audience; project?: string }): WithData;
   setBlastItems(id: number, items: number[]): WithData;
+  moveBlast(id: number, to: number, seen: number[]): WithData<{ message: string; undo: Undo }>;
   deleteBlast(id: number): WithData;
   addLink(link: Link): WithData;
   removeLink(link: Link): WithData;
@@ -71,6 +72,7 @@ export const realApi: Api = {
   createBlast: (blast) => call('POST', '/api/blasts', blast),
   patchBlast: (id, patch) => call('PATCH', `/api/blasts/${id}`, patch),
   setBlastItems: (id, items) => call('PUT', `/api/blasts/${id}/items`, { items }),
+  moveBlast: (id, to, seen) => call('POST', `/api/blasts/${id}/move`, { to, seen }),
   deleteBlast: (id) => call('DELETE', `/api/blasts/${id}`),
   addLink: (link) => call('POST', '/api/links', link),
   removeLink: (link) => call('DELETE', '/api/links', link),

@@ -1,7 +1,7 @@
 // A stand-in for the API, used only with ?mock in the address (and by the tests for data).
 import { ApiError, type Api } from './api';
 import { countChars, countWords } from './logic/count';
-import { applyPriority, type PriorityChange } from './logic/optimistic';
+import { applyMove, applyPriority, type PriorityChange } from './logic/optimistic';
 import type { Blast, ChatChange, ChatMessage, ChatView, Data, Group, Issue, Item, ItemText, Kind, Label, Level, Platform, Status, Uncommitted } from './types';
 
 const PROJECTS = ['garden-app', 'trail-maps', 'recipe-box', 'weather-lamp', 'chess-coach', 'bike-log', null];
@@ -99,7 +99,7 @@ export function makeData(): Data {
   }
   const names = ['Garden app launch', 'Search that forgives typos', 'Printing a map', 'Recipe box demo week', 'Video backlog'];
   const blasts: Blast[] = names.map((name, i) => ({
-    id: i + 1, number: i + 1, audience: i % 2 ? 'devs' : 'users', project: i === 4 ? 'Multiple' : null, slug: name.toLowerCase().replace(/ /g, '-'), name,
+    id: i + 1, number: i + 1, audience: i % 2 ? 'devs' : 'users', project: i === 4 ? 'Multiple' : null, manual: i + 1, slug: name.toLowerCase().replace(/ /g, '-'), name,
     description: i === 4 ? '' : 'Article first, then the short posts that point to it.',
     items: [2 + i * 7, 3 + i * 7, 9 + i * 7, 4 + i * 13, ...(i < 2 ? [30] : [])].filter((v, j, a) => a.indexOf(v) === j),
   }));
@@ -309,7 +309,7 @@ export function createMockApi(): Api {
     },
     createBlast: async ({ name, description, items, audience, project }) => {
       const id = Math.max(0, ...data.blasts.map((b) => b.id)) + 1;
-      data = { ...data, blasts: [...data.blasts, { id, number: id, slug: `blast-${id}`, name, description: description ?? '', audience: audience ?? null, project: project || null, items: [] }] };
+      data = { ...data, blasts: [...data.blasts, { id, number: id, slug: `blast-${id}`, name, description: description ?? '', audience: audience ?? null, project: project || null, manual: data.blasts.length + 1, items: [] }] };
       setBlastItems(id, items ?? []);
       return reply({ id });
     },
@@ -317,10 +317,16 @@ export function createMockApi(): Api {
       data = { ...data, blasts: data.blasts.map((b) => (b.id === id ? { ...b, ...patch, project: patch.project === undefined ? b.project : patch.project || null } : b)) };
       return reply({});
     },
+    moveBlast: async (id, to) => {
+      const { name, manual } = data.blasts.find((b) => b.id === id)!;
+      const undo = applyMove(data, id, manual!);
+      data = applyMove(data, id, to);
+      return reply({ message: `${name}: manual priority ${to}`, undo });
+    },
     setBlastItems: async (id, list) => { setBlastItems(id, list); return reply({}); },
     deleteBlast: async (id) => {
       setBlastItems(id, []);
-      data = { ...data, blasts: data.blasts.filter((b) => b.id !== id) };
+      data = { ...data, blasts: data.blasts.filter((b) => b.id !== id).map((b) => ({ ...b, manual: b.manual! - (b.manual! > data.blasts.find((x) => x.id === id)!.manual! ? 1 : 0) })) };
       return reply({});
     },
     addLink: async ({ from, to, kind }) => {

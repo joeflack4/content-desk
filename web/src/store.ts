@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, type Api } from './api';
-import { applyPriority, type PriorityChange } from './logic/optimistic';
+import { applyMove, applyPriority, type PriorityChange } from './logic/optimistic';
 import type { Data, Undo } from './types';
 
 export interface Toast { id: number; message: string; undo?: Undo; error?: boolean }
@@ -10,15 +10,18 @@ export function useStore(api: Api) {
   const [server, setServer] = useState<Data | null>(null);
   const [pending, setPending] = useState<{ id: number; apply: Patch }[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [moving, setMoving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const seq = useRef(0);
+  const moved = useRef<number[]>([]);
 
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const toast = useCallback((t: Omit<Toast, 'id'>) => {
     const id = ++seq.current;
     setToasts((list) => [...list.slice(-2), { ...t, id }]);
     setTimeout(() => dismiss(id), t.error || t.undo ? 9000 : 4000);
+    return id;
   }, [dismiss]);
 
   const load = useCallback(() => {
@@ -79,7 +82,11 @@ export function useStore(api: Api) {
         mutate(() => api.priority(change), (d) => applyPriority(d, change))
           .then((r) => toast({ message: r.message, undo: r.undo }), () => undefined);
       },
-      undo: (undo: Undo) => quiet(mutate(() => api.undo(undo))).then((ok) => ok && toast({ message: 'Undone' })),
+      undo: async (undo: Undo) => {
+        setMoving(true);
+        if (await quiet(mutate(() => api.undo(undo)))) toast({ message: 'Undone' });
+        setMoving(false);
+      },
       patchItems: (patch: Parameters<Api['patchItems']>[0]) => quiet(mutate(() => api.patchItems(patch), (d) => {
         const { ids, ...rest } = patch;
         return { ...d, items: d.items.map((i) => (ids.includes(i.id) ? { ...i, ...rest } : i)) };
@@ -92,15 +99,29 @@ export function useStore(api: Api) {
         (d) => ({ ...d, blasts: d.blasts.map((b) => (b.id === id ? { ...b, ...patch } : b)) }))),
       setBlastItems: (id: number, items: number[]) => quiet(mutate(() => api.setBlastItems(id, items),
         (d) => ({ ...d, blasts: d.blasts.map((b) => (b.id === id ? { ...b, items } : b)) }))),
+      /** Nothing else may move until the server has renumbered them all. */
+      moveBlast: async (id: number, to: number, seen: number[]) => {
+        setMoving(true);
+        try {
+          const r = await mutate(() => api.moveBlast(id, to, seen), (d) => applyMove(d, id, to));
+          moved.current.forEach(dismiss);        // one message at a time: a stack of them would cover the rows
+          moved.current = [toast({ message: r.message, undo: r.undo })];
+        } catch {
+          load();                 // the order on screen may be an old one
+          await queue.current;
+        } finally {
+          setMoving(false);
+        }
+      },
       deleteBlast: (id: number) => quiet(mutate(() => api.deleteBlast(id), (d) => ({ ...d, blasts: d.blasts.filter((b) => b.id !== id) }))),
       addLink: (link: Parameters<Api['addLink']>[0]) => quiet(mutate(() => api.addLink(link))),
       removeLink: (link: Parameters<Api['removeLink']>[0]) => quiet(mutate(() => api.removeLink(link))),
       sync: (force: boolean) => mutate(() => api.sync(force)).then((r) => toast({ message: r.message }), () => undefined),
       push: () => mutate(() => api.push()).then((r) => toast({ message: r.message }), () => undefined),
     };
-  }, [api, mutate, toast]);
+  }, [api, mutate, toast, load, dismiss]);
 
-  return { data, loadError, load, mutate, toast, toasts, dismiss, actions };
+  return { data, moving, loadError, load, mutate, toast, toasts, dismiss, actions };
 }
 export type Store = ReturnType<typeof useStore>;
 export type Actions = Store['actions'];

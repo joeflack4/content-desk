@@ -6,6 +6,7 @@ const HOW = 'Sort. Shift-click adds a second sort.';
 
 /** What the columns with less obvious names mean. */
 export const ABOUT = {
+  manual: 'Your own order: 1 goes out first. A new blast starts after the others with the same post priority. Click a number to type another, or drag a row.',
   id: 'A number that stays the same, to say which one you mean.',
   audience: 'Who it’s for: Users are people who use the app. Devs / Employers are developers, and people who might hire you.',
   project: 'The project of its posts. Multiple: they’re about several. None: about none.',
