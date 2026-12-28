@@ -196,3 +196,9 @@ def test_the_chat_cannot_commit(pushed, monkeypatch):
 def test_a_removed_blast_stays_removed():
     b = lambda *names: {"blasts": [{"slug": n, "name": n} for n in names]}
     assert [x["slug"] for x in backup.merge(b("one", "two"), b("two"), b("one", "two", "three"))["blasts"]] == ["two", "three"]
+
+
+def test_two_sides_keep_the_highest_id():
+    side = lambda n, key: {"last_id": {"item": n, "blast": 1}, "items": {key: {"id": n}}, "ideas": {}, "blasts": [], "links": []}
+    out = backup.merge({"items": {}}, side(5, "a"), side(7, "b"))
+    assert out["last_id"] == {"item": 7, "blast": 1} and set(out["items"]) == {"a", "b"}

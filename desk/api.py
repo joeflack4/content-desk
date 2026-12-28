@@ -135,6 +135,7 @@ class ItemChange(BaseModel):
     status: str | None = None
     url: str | None = None
     platform: str | None = None
+    audience: str | None = None
 
 
 class Undo(BaseModel):
@@ -149,11 +150,15 @@ class NewBlast(BaseModel):
     name: str
     description: str = ""
     items: list[int] = []
+    audience: str | None = None
+    project: str | None = None
 
 
 class BlastChange(BaseModel):
     name: str | None = None
     description: str | None = None
+    audience: str | None = None
+    project: str | None = None          # "": the project of its posts
 
 
 class Items(BaseModel):
@@ -256,7 +261,7 @@ def put_issues(id_: int, b: Issues):
 
 @app.post("/api/blasts")
 def post_blast(b: NewBlast):
-    return change(lambda s: {"id": A.add_blast(s, b.name, b.description, b.items).id})
+    return change(lambda s: {"id": A.add_blast(s, b.name, b.description, b.items, b.audience, b.project).id})
 
 
 @app.patch("/api/blasts/{id_}")
@@ -269,6 +274,10 @@ def patch_blast(id_: int, b: BlastChange):
             row.name = b.name.strip()
         if b.description is not None:
             row.description = b.description.strip()
+        if b.audience is not None:
+            row.audience = A.known_audience(b.audience)
+        if b.project is not None:
+            row.project = b.project.strip() or None
     return change(work)
 
 

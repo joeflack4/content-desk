@@ -49,6 +49,7 @@ class Item(Base):
     __tablename__ = "items"
     __table_args__ = (CheckConstraint(LEVEL.format("post_priority"), name="post"),)
     id: Mapped[int] = mapped_column(primary_key=True)
+    number: Mapped[int | None]                 # the ID on screen. Also in planning.json, so it stays the same in a new database
     key: Mapped[str] = mapped_column(unique=True)
     folder: Mapped[str] = mapped_column(index=True)
     path: Mapped[str]
@@ -72,6 +73,7 @@ class Item(Base):
     status: Mapped[str] = mapped_column(default="draft")
     url: Mapped[str | None]
     posted_at: Mapped[str | None]
+    audience: Mapped[str | None]               # users, devs
     issues: Mapped[list["ItemIssue"]] = relationship(order_by="ItemIssue.position", cascade="all, delete-orphan", lazy="selectin")
     blasts: Mapped[list["BlastItem"]] = relationship(cascade="all, delete-orphan", lazy="selectin", back_populates="item")
 
@@ -88,9 +90,12 @@ class Blast(Base):
     """Posts that go out together, for one feature or story. Its priority is the average of theirs."""
     __tablename__ = "blasts"
     id: Mapped[int] = mapped_column(primary_key=True)
+    number: Mapped[int | None]                 # as for posts
     slug: Mapped[str] = mapped_column(unique=True)
     name: Mapped[str]
     description: Mapped[str] = mapped_column(default="")
+    audience: Mapped[str | None]
+    project: Mapped[str | None]                # only when it isn't simply the project of its posts
     items: Mapped[list["BlastItem"]] = relationship(order_by="BlastItem.position", cascade="all, delete-orphan", lazy="selectin", back_populates="blast")
 
 

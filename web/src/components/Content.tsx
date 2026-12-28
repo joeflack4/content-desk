@@ -5,7 +5,7 @@ import type { Actions } from '../store';
 import type { Data, Item, Label, Platform, Status } from '../types';
 import { ListView, type Column, type KeyTarget, type ListState, type Switch } from './ListView';
 import { ABOUT } from './SortHead';
-import { fmtDate, fmtSeconds, fmtTime, Icon, LabelChip, Popover, PriorityOptions, PriorityPicker, SearchList } from './ui';
+import { AudienceCell, AudienceOptions, fmtDate, fmtSeconds, fmtTime, Icon, LabelChip, Popover, PriorityOptions, PriorityPicker, SearchList } from './ui';
 
 const SWITCHES: Switch<Item>[] = [
   ...(['written', 'video', 'clip'] as const).map((g) => ({ id: g, label: GROUP_NAMES[g], test: (i: Item) => i.group === g })),
@@ -81,14 +81,16 @@ export function Content(p: Props) {
     const blasts = new Map(data.blasts.map((b) => [b.id, b.name]));
     const issueTitle = issueName(data);
     return [
-      { id: 'title', header: 'Title', width: 260, grow: true, sort: 'title', cell: (i) => <div className="title" data-cut>{i.title}</div> },
+      { id: 'id', header: 'ID', width: 50, sort: 'id', about: ABOUT.id, cell: (i) => <span className="num muted">{i.number}</span> },
+      { id: 'title', header: 'Title', width: 224, grow: true, sort: 'title', cell: (i) => <div className="title" data-cut>{i.title}</div> },
       { id: 'post_priority', header: 'Post priority', width: 88, sort: 'post_priority', cell: (i) => <PriorityPicker label={`Post priority of ${i.title}`} value={i.post_priority} onPick={(level) => actions.priority({ target: 'items', ids: [i.id], which: 'post', level })} /> },
       { id: 'creation_priority', header: 'Creation priority', width: 92, sort: 'creation_priority', cell: (i) => <PriorityPicker label={`Creation priority of ${i.title}`} value={i.creation_priority} onPick={(level) => actions.priority({ target: 'items', ids: [i.id], which: 'creation', level })} /> },
       { id: 'platform', header: 'Platform', width: 84, sort: 'platform', cell: (i) => (i.group === 'written' ? <PlatformCell item={i} move={(platform) => void actions.patchItems({ ids: [i.id], platform })} /> : platformName(i)) },
-      { id: 'status', header: 'Status', width: 78, sort: 'status', cell: (i) => <span className={`status s-${i.status}`}>{cap(i.status)}</span> },
-      { id: 'blasts', header: 'Blasts', width: 142, sort: 'blast', about: ABOUT.blasts, tip: (i) => i.blasts.map((b) => blasts.get(b)).join('\n'), cell: (i) => <Chips all={i.blasts.map((b) => blasts.get(b) ?? '')} show={1}>{(name) => <span key={name} className="chip">{name}</span>}</Chips> },
-      { id: 'issues', header: 'Issues', width: 76, sort: 'issue', tip: (i) => i.issues.map((n) => issueTitle(String(n))).join('\n'), cell: (i) => <IssueLinks numbers={i.issues} data={data} /> },
-      { id: 'labels', header: 'Labels', width: 216, sort: 'labels', tip: (i) => i.labels.join('\n'), cell: (i) => <Chips all={i.labels} show={2}>{(l) => <LabelChip key={l} name={l} labels={labels} plain />}</Chips> },
+      { id: 'status', header: 'Status', width: 72, sort: 'status', cell: (i) => <span className={`status s-${i.status}`}>{cap(i.status)}</span> },
+      { id: 'audience', header: 'Audience', width: 78, sort: 'audience', about: ABOUT.audience, cell: (i) => <AudienceCell value={i.audience} name={i.title} onPick={(audience) => void actions.patchItems({ ids: [i.id], audience })} /> },
+      { id: 'blasts', header: 'Blasts', width: 122, sort: 'blast', about: ABOUT.blasts, tip: (i) => i.blasts.map((b) => blasts.get(b)).join('\n'), cell: (i) => <Chips all={i.blasts.map((b) => blasts.get(b) ?? '')} show={1}>{(name) => <span key={name} className="chip">{name}</span>}</Chips> },
+      { id: 'issues', header: 'Issues', width: 62, sort: 'issue', tip: (i) => i.issues.map((n) => issueTitle(String(n))).join('\n'), cell: (i) => <IssueLinks numbers={i.issues} data={data} /> },
+      { id: 'labels', header: 'Labels', width: 192, sort: 'labels', tip: (i) => i.labels.join('\n'), cell: (i) => <Chips all={i.labels} show={2}>{(l) => <LabelChip key={l} name={l} labels={labels} plain />}</Chips> },
       { id: 'project', header: 'Project', width: 90, sort: 'project', cell: (i) => i.project },
       { id: 'kind', header: 'Kind', width: 70, sort: 'kind', hidden: true, cell: (i) => cap(i.kind) },
       { id: 'effort', header: 'Effort', width: 58, sort: 'effort', cell: (i) => (i.effort ? cap(i.effort) : '') },
@@ -100,8 +102,8 @@ export function Content(p: Props) {
 
   return (
     <ListView<Item> name="content" rows={data.items} getId={getId} rowName={rowName} fields={fields} columns={columns} haystacks={haystacks}
-      query={p.query} switches={SWITCHES} quick={['labels', 'platform', 'status', 'post_priority', 'creation_priority', 'project', 'blast']}
-      groups={['blast', 'platform', 'status', 'post_priority', 'creation_priority', 'project', 'issue', 'labels', 'kind', 'effort', 'month']}
+      query={p.query} switches={SWITCHES} quick={['labels', 'platform', 'status', 'post_priority', 'creation_priority', 'project', 'audience', 'blast']}
+      groups={['blast', 'platform', 'status', 'audience', 'post_priority', 'creation_priority', 'project', 'issue', 'labels', 'kind', 'effort', 'month']}
       defaultSort={[{ field: 'post_priority', dir: 'asc' }, { field: 'title', dir: 'asc' }]}
       state={p.state} setState={p.setState} openId={p.openId} open={p.open} close={p.close} keys={p.keys}
       bulk={(ids) => <ItemBulk ids={ids} data={data} actions={actions} />} />
@@ -137,6 +139,9 @@ function ItemBulk({ ids, data, actions }: { ids: number[]; data: Data; actions: 
             {STATUSES.map((s: Status) => <button key={s} type="button" onClick={() => { void actions.patchItems({ ids, status: s }); close(); }}>{cap(s)}</button>)}
           </div>
         )}
+      </Popover>
+      <Popover label={<>Audience<Icon name="down" /></>}>
+        {(close) => <AudienceOptions value={null} pick={(audience) => { void actions.patchItems({ ids, audience }); close(); }} />}
       </Popover>
       <Popover label={<>Add to blast<Icon name="down" /></>}>
         {(close) => (

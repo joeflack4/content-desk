@@ -7,6 +7,9 @@
 | **Unaffiliated** | A post whose file doesn't say which platform it's for | |
 | **Clip** | A short recording that videos are made from. Not posted on its own, so it has no post priority | A folder with a `module.json` |
 | **Blast** | Posts that go out together, for one feature or story | `content-desk/planning.json` in your content folder. It has no folder of its own: its posts can be in several |
+| **ID** | A number for each post and each blast, on the left of both tables. New ones count up. A deleted one's number isn't used again | `planning.json`, so it stays the same when the database is made again |
+| **Audience** | Who a post or blast is for. **Users** use the app. **Devs / Employers** are developers, and people who might hire you. A new post takes over the audience of its blast, or of its folder. Double-click a cell to change it | `planning.json` |
+| **Project of a blast** | That of its posts. *Multiple* when they have several, *None* when they have none. Edit the blast to say something else | Worked out, or `planning.json` when you chose it |
 | **Campaign** | A sequence of blasts, for a major release. Not built, on purpose | |
 
 "Blast" is this app's word. In marketing, the nearest terms are *content cluster* or *hub and spoke*: one main piece with smaller ones that point to it. There, "blast" often means one email sent to everybody, so explain it when you talk to others.

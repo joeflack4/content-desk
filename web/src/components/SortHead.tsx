@@ -6,6 +6,9 @@ const HOW = 'Sort. Shift-click adds a second sort.';
 
 /** What the columns with less obvious names mean. */
 export const ABOUT = {
+  id: 'A number that stays the same, to say which one you mean.',
+  audience: 'Who it’s for: Users are people who use the app. Devs / Employers are developers, and people who might hire you.',
+  project: 'The project of its posts. Multiple: they’re about several. None: about none.',
   gaps: 'Parts of the text you still have to fill in before you post: notes to you, such as [TODO: what you thought of it], and missing links, such as [article link].',
   blasts: 'The blasts this post is in. A blast is a set of posts that go out together, in order.',
 };

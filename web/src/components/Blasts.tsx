@@ -1,12 +1,12 @@
 import { Fragment, useMemo, useState, type MutableRefObject, type ReactNode } from 'react';
-import { BLAST_FIELDS, blastRows, cap, platformName, type BlastRow } from '../logic/fields';
+import { AUDIENCE_NAMES, AUDIENCES, BLAST_FIELDS, blastProject, blastRows, cap, platformName, type BlastRow } from '../logic/fields';
 import { parseQuery, matchTerms, makeHaystack } from '../logic/search';
 import { sortRows, type Sort } from '../logic/sort';
 import type { Actions } from '../store';
-import type { Blast, Data, Item } from '../types';
+import type { Audience, Blast, Data, Item } from '../types';
 import type { KeyTarget } from './ListView';
 import { ABOUT, SortHead } from './SortHead';
-import { Dialog, Icon, Popover, PriorityMark, PriorityPicker, SearchList } from './ui';
+import { AudienceCell, Dialog, Icon, Popover, PriorityMark, PriorityPicker, SearchList } from './ui';
 
 interface Props {
   data: Data; query: string; actions: Actions; openId: number | null; openItem: (id: number) => void;
@@ -16,8 +16,9 @@ interface Props {
 
 const FIRST: Sort[] = [{ field: 'post_priority', dir: 'asc' }, { field: 'name', dir: 'asc' }];   // very high on top
 const COLUMNS = [
-  { id: 'name', label: 'Blast' }, { id: 'post_priority', label: 'Post priority', width: 104 }, { id: 'posts', label: 'Posts', width: 72 },
-  { id: 'posted', label: 'Posted', width: 72 }, { id: 'platforms', label: 'Platforms', width: 280 }, { id: 'gaps', label: 'Gaps', width: 64, about: ABOUT.gaps },
+  { id: 'id', label: 'ID', width: 50, about: ABOUT.id }, { id: 'name', label: 'Blast' }, { id: 'project', label: 'Project', width: 104, about: ABOUT.project }, { id: 'audience', label: 'Audience', width: 78, about: ABOUT.audience },
+  { id: 'post_priority', label: 'Post priority', width: 104 }, { id: 'posts', label: 'Posts', width: 72 },
+  { id: 'posted', label: 'Posted', width: 72 }, { id: 'platforms', label: 'Platforms', width: 230 }, { id: 'gaps', label: 'Gaps', width: 64, about: ABOUT.gaps },
 ];
 
 const move = <T,>(list: T[], from: number, to: number) => {
@@ -41,7 +42,7 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, ca
   const rows = useMemo(() => blastRows(data), [data]);
   const terms = parseQuery(query);
   const shown = sortRows(rows, cards ? FIRST : sorts, BLAST_FIELDS)
-    .filter(({ blast, posts }) => matchTerms(makeHaystack([blast.name, blast.description, ...posts.map((i) => i.title)], ''), terms).ok);
+    .filter(({ blast, posts, project }) => matchTerms(makeHaystack([blast.name, blast.description, project, blast.audience && AUDIENCE_NAMES[blast.audience], ...posts.map((i) => i.title)], ''), terms).ok);
 
   const toggle = (id: number) => setOpened((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
   const openPost = (id: number) => { setFocus(null); openItem(id); };
@@ -96,7 +97,7 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, ca
             onClick={(e) => { if (!(e.target as HTMLElement).closest('li, [data-popover]')) setFocus(blast.id); }}>
             <header>
               <h2>{blast.name}</h2>
-              <span className="muted">{row.posts.length} {row.posts.length === 1 ? 'post' : 'posts'} · {row.posted} posted{row.platforms.length ? ` · ${row.platforms.join(', ')}` : ''}</span>
+              <span className="muted">ID {blast.number} · {row.project === 'None' ? 'No project' : row.project === 'Multiple' ? 'Multiple projects' : row.project}{blast.audience && ` · ${AUDIENCE_NAMES[blast.audience]}`} · {row.posts.length} {row.posts.length === 1 ? 'post' : 'posts'} · {row.posted} posted{row.platforms.length ? ` · ${row.platforms.join(', ')}` : ''}</span>
               <span className="grow" />
               {change(blast)}
             </header>
@@ -122,12 +123,15 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, ca
                   <Fragment key={blast.id}>
                     <tr id={`blast-${blast.id}`} className={`row${focus === blast.id ? ' focused' : ''}`} tabIndex={focus === blast.id ? 0 : -1}
                       onFocus={(e) => { if (e.target === e.currentTarget) setFocus(blast.id); }}
-                      onClick={(e) => { if ((e.target as HTMLElement).closest('button, [data-popover]')) return; setFocus(blast.id); toggle(blast.id); }}>
+                      onClick={(e) => { if ((e.target as HTMLElement).closest('button:not([data-double] *), [data-popover]')) return; setFocus(blast.id); toggle(blast.id); }}>
+                      <td className="num muted">{blast.number}</td>
                       <td>
                         <button type="button" className="opener" aria-expanded={isOpen} onClick={() => { setFocus(blast.id); toggle(blast.id); }}>
                           <Icon name={isOpen ? 'down' : 'right'} /><span className="title" data-cut>{blast.name}</span>
                         </button>
                       </td>
+                      <td data-cut className={row.project === 'None' ? 'muted' : undefined}>{row.project}</td>
+                      <td><AudienceCell value={blast.audience} name={blast.name} onPick={(audience) => void actions.patchBlast(blast.id, { audience })} /></td>
                       <td>{priority(row, false)}</td>
                       <td className="num">{row.posts.length}</td>
                       <td className="num">{row.posted}</td>
@@ -147,7 +151,7 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, ca
           </table>
         </div>
       )}
-      {form && <BlastForm blast={form === 'new' ? null : form} actions={actions} done={() => setForm(null)} />}
+      {form && <BlastForm data={data} blast={form === 'new' ? null : form} actions={actions} done={() => setForm(null)} />}
       {remove && (
         <Dialog title={`Delete “${remove.name}”?`} onClose={() => setRemove(null)}>
           <p>The posts stay. Only the blast goes.</p>
@@ -200,20 +204,37 @@ function Posts({ row: { blast, posts }, data, actions, openId, openPost, more }:
   );
 }
 
-function BlastForm({ blast, actions, done }: { blast: Blast | null; actions: Actions; done: () => void }) {
+function BlastForm({ data, blast, actions, done }: { data: Data; blast: Blast | null; actions: Actions; done: () => void }) {
   const [name, setName] = useState(blast?.name ?? '');
   const [description, setDescription] = useState(blast?.description ?? '');
+  const [audience, setAudience] = useState<Audience | ''>(blast?.audience ?? '');
+  const [project, setProject] = useState(blast?.project ?? '');
+  const own = blast ? blastProject({ ...blast, project: null }, data.items.filter((i) => blast.items.includes(i.id))) : null;
+  const projects = [...new Set([...data.items.map((i) => i.project), blast?.project].filter((p) => !!p && p !== 'Multiple' && p !== 'None'))].sort() as string[];
   return (
     <Dialog title={blast ? 'Edit blast' : 'New blast'} onClose={done}>
       <form onSubmit={(e) => {
         e.preventDefault();
         if (!name.trim()) return;
-        if (blast) void actions.patchBlast(blast.id, { name: name.trim(), description });
-        else void actions.createBlast({ name: name.trim(), description });
+        const all = { name: name.trim(), description, project, ...(audience && { audience }) };
+        if (blast) void actions.patchBlast(blast.id, all);
+        else void actions.createBlast(all);
         done();
       }}>
         <label className="field">Name<input type="text" required autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label className="field">Description<textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
+        <label className="field">Audience
+          <select value={audience} onChange={(e) => setAudience(e.target.value as Audience)}>
+            {!blast?.audience && <option value="">The same as its posts</option>}
+            {AUDIENCES.map((a) => <option key={a} value={a}>{AUDIENCE_NAMES[a]}</option>)}
+          </select>
+        </label>
+        <label className="field">Project
+          <select value={project} onChange={(e) => setProject(e.target.value)}>
+            <option value="">The same as its posts{own && ` (${own})`}</option>
+            {[...projects, 'Multiple', 'None'].map((p) => <option key={p}>{p}</option>)}
+          </select>
+        </label>
         <div className="dialog-actions">
           <button type="button" className="btn ghost" onClick={done}>Cancel</button>
           <button type="submit" className="btn primary">{blast ? 'Save' : 'Create'}</button>

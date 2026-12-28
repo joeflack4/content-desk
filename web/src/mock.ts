@@ -2,7 +2,7 @@
 import { ApiError, type Api } from './api';
 import { countChars, countWords } from './logic/count';
 import { applyPriority, type PriorityChange } from './logic/optimistic';
-import type { ChatChange, ChatMessage, ChatView, Data, Group, Issue, Item, ItemText, Kind, Label, Level, Platform, Status, Uncommitted } from './types';
+import type { Blast, ChatChange, ChatMessage, ChatView, Data, Group, Issue, Item, ItemText, Kind, Label, Level, Platform, Status, Uncommitted } from './types';
 
 const PROJECTS = ['garden-app', 'trail-maps', 'recipe-box', 'weather-lamp', 'chess-coach', 'bike-log', null];
 const TOPICS = ['offline maps', 'search that forgives typos', 'faster start-up', 'dark mode', 'sharing a recipe', 'planning a bike tour', 'the new icons',
@@ -72,7 +72,7 @@ export function makeData(): Data {
     const status: Status = pick(['draft', 'draft', 'draft', 'ready', 'ready', 'unlisted', 'posted', 'parked'] as const);
     const slug = `${topic.replace(/[^a-z]+/gi, '-').toLowerCase()}-${1 + int(9)}`;
     items.push({
-      id, key: `posts/${slug}/file-${id}`, group, kind, platform, status,
+      id, number: id, audience: id % 3 ? 'devs' : 'users', key: `posts/${slug}/file-${id}`, group, kind, platform, status,
       title: `${cap(topic)}${project ? ` (${project})` : ''}, ${kind === 'post' ? `${platform === 'x' ? 'X' : cap(platform)} post` : kind} ${id}`,
       post_priority: post, post_priority_from: post ? 'seed' : null,
       creation_priority: issue?.creation_priority ?? null,
@@ -98,8 +98,8 @@ export function makeData(): Data {
     items[i + 1].links.push({ item: items[i].id, kind: 'derived_from', out: false });
   }
   const names = ['Garden app launch', 'Search that forgives typos', 'Printing a map', 'Recipe box demo week', 'Video backlog'];
-  const blasts = names.map((name, i) => ({
-    id: i + 1, slug: name.toLowerCase().replace(/ /g, '-'), name,
+  const blasts: Blast[] = names.map((name, i) => ({
+    id: i + 1, number: i + 1, audience: i % 2 ? 'devs' : 'users', project: i === 4 ? 'Multiple' : null, slug: name.toLowerCase().replace(/ /g, '-'), name,
     description: i === 4 ? '' : 'Article first, then the short posts that point to it.',
     items: [2 + i * 7, 3 + i * 7, 9 + i * 7, 4 + i * 13, ...(i < 2 ? [30] : [])].filter((v, j, a) => a.indexOf(v) === j),
   }));
@@ -270,7 +270,7 @@ export function createMockApi(): Api {
       const { item } = textOf(id);
       const next = Math.max(...data.items.map((i) => i.id)) + 1;
       const kind = platform === 'medium' ? 'article' as const : 'post' as const;
-      data = { ...data, items: [...data.items, { ...item, id: next, key: `${item.folder}/new-${next}`, platform, kind, title: subject || body.split('\n')[0].slice(0, 80), text: body, chars: countChars(body, platform), words: countWords(body), gaps: [], status: 'draft', over_limit: false,
+      data = { ...data, items: [...data.items, { ...item, id: next, number: next, key: `${item.folder}/new-${next}`, platform, kind, title: subject || body.split('\n')[0].slice(0, 80), text: body, chars: countChars(body, platform), words: countWords(body), gaps: [], status: 'draft', over_limit: false,
         section: kind === 'article' ? null : platform, path: `${item.folder}/${kind === 'article' ? 'article' : 'social-posts'}.md`, blasts: [], links: [{ item: id, kind: 'derived_from', out: true }], updated_at: new Date().toISOString() }] };
       item.blasts.forEach((b) => setBlastItems(b, [...data.blasts.find((x) => x.id === b)!.items, next]));
       return reply({ id: next });
@@ -307,14 +307,14 @@ export function createMockApi(): Api {
       coverage();
       return reply({});
     },
-    createBlast: async ({ name, description, items }) => {
+    createBlast: async ({ name, description, items, audience, project }) => {
       const id = Math.max(0, ...data.blasts.map((b) => b.id)) + 1;
-      data = { ...data, blasts: [...data.blasts, { id, slug: `blast-${id}`, name, description: description ?? '', items: [] }] };
+      data = { ...data, blasts: [...data.blasts, { id, number: id, slug: `blast-${id}`, name, description: description ?? '', audience: audience ?? null, project: project || null, items: [] }] };
       setBlastItems(id, items ?? []);
       return reply({ id });
     },
     patchBlast: async (id, patch) => {
-      data = { ...data, blasts: data.blasts.map((b) => (b.id === id ? { ...b, ...patch } : b)) };
+      data = { ...data, blasts: data.blasts.map((b) => (b.id === id ? { ...b, ...patch, project: patch.project === undefined ? b.project : patch.project || null } : b)) };
       return reply({});
     },
     setBlastItems: async (id, list) => { setBlastItems(id, list); return reply({}); },

@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import db
@@ -13,22 +14,69 @@ from .settings import FOLDER
 from .vocab import REPO
 
 PATH = REPO / FOLDER / "planning.json"
-FIELDS = ["post_priority", "post_priority_from", "status", "url", "posted_at"]
+FIELDS = ["post_priority", "post_priority_from", "status", "url", "posted_at", "audience"]
+KINDS = {"item": Item, "blast": Blast}
+
+
+def last(s: Session) -> dict[str, int]:
+    """The highest ID ever given, so that a deleted one doesn't come back for something else."""
+    return {k: max(int(db.get(s, f"last_{k}") or 0), s.scalar(select(func.max(m.number))) or 0) for k, m in KINDS.items()}
+
+
+def fill(s: Session) -> None:
+    """What's new gets the next ID, and the audience of its blast, or of its folder when everything there has the same."""
+    s.flush()
+    top = last(s)
+    for kind, model in KINDS.items():
+        for row in s.scalars(select(model).where(model.number.is_(None)).order_by(model.id)):
+            top[kind] += 1
+            row.number = top[kind]
+        db.put(s, f"last_{kind}", str(top[kind]))
+    items = list(s.scalars(select(Item).where(~Item.missing)))
+    blasts, folders = defaultdict(set), defaultdict(set)
+    for item, audience in s.execute(select(BlastItem.item_id, Blast.audience).join(Blast).where(Blast.audience.is_not(None))):
+        blasts[item].add(audience)
+    for near, of in ((blasts, lambda i: i.id), (folders, lambda i: i.folder)):
+        for i in items:
+            if not i.audience and len(near[of(i)]) == 1:
+                i.audience = next(iter(near[of(i)]))
+        if near is blasts:
+            for i in items:
+                if i.audience:
+                    folders[i.folder].add(i.audience)
+    s.flush()
+    for b in s.scalars(select(Blast).where(Blast.audience.is_(None))):
+        found = set(s.scalars(select(Item.audience).join(BlastItem).where(BlastItem.blast_id == b.id)))
+        if len(found) == 1:
+            b.audience = next(iter(found))
+    s.flush()
+
+
+def take(rows: dict, wanted: dict) -> None:
+    """The IDs in the file win. If two things have the same one, after two branches came together, the second gets a new one."""
+    taken: set[int] = set()
+    for key in sorted(wanted, key=lambda k: rows[k].number != wanted[k]):
+        rows[key].number = None if wanted[key] in taken else wanted[key]
+        taken.add(wanted[key])
+    for key, row in rows.items():
+        if key not in wanted and row.number in taken:
+            row.number = None
 
 
 def dump(s: Session) -> str:
     items = {}
     for i in s.scalars(select(Item).order_by(Item.key)):
         d = {f: getattr(i, f) for f in FIELDS if getattr(i, f) is not None and (f, getattr(i, f)) != ("status", "draft")}
-        if d:
-            items[i.key] = d
+        if d or not i.missing:
+            items[i.key] = {"id": i.number, **d}
     issues = {str(n): p for n, p in s.execute(select(Issue.number, Issue.post_priority).where(Issue.post_priority.is_not(None)).order_by(Issue.number))}
-    blasts = [{"slug": b.slug, "name": b.name, "description": b.description, "items": [x.item.key for x in b.items]} for b in s.scalars(select(Blast).order_by(Blast.slug))]
+    blasts = [{"id": b.number, "slug": b.slug, "name": b.name, "description": b.description, **{f: v for f in ("audience", "project") if (v := getattr(b, f))}, "items": [x.item.key for x in b.items]} for b in s.scalars(select(Blast).order_by(Blast.slug))]
     key = dict(s.execute(select(Item.id, Item.key)).all())
     links = sorted([key[l.from_id], l.kind, key[l.to_id]] for l in s.scalars(select(ItemLink)))
     line = lambda v: json.dumps(v, ensure_ascii=False)
     block = lambda rows, a, b: a + ("\n" + ",\n".join("  " + r for r in rows) + "\n " if rows else "") + b
     return ("{\n \"about\": \"Decisions made in Content Desk. Post priority: 1 very high to 6 low. The app writes this file.\",\n"
+            f' "last_id": {line(last(s))},\n'
             f' "items": {block([f"{line(k)}: {line(v)}" for k, v in items.items()], "{", "}")},\n'
             f' "ideas": {block([f"{line(k)}: {v}" for k, v in issues.items()], "{", "}")},\n'
             f' "blasts": {block([line(b) for b in blasts], "[", "]")},\n'
@@ -36,7 +84,7 @@ def dump(s: Session) -> str:
 
 
 def save(s: Session) -> None:
-    s.flush()
+    fill(s)
     text = dump(s)
     if digest(text) != db.get(s, "planning") or not PATH.exists():
         PATH.parent.mkdir(exist_ok=True)
@@ -63,6 +111,7 @@ def load(s: Session) -> bool:
         for f in FIELDS:
             setattr(i, f, v.get(f))
         i.status = i.status or "draft"
+    take(known, {k: v["id"] for k, v in d["items"].items() if v.get("id")})
     for n in s.scalars(select(Issue)):
         n.post_priority = d["ideas"].get(str(n.number))
     s.flush()
@@ -71,11 +120,15 @@ def load(s: Session) -> bool:
         s.delete(have[slug])
     for b in d["blasts"]:
         row = have.get(b["slug"]) or Blast(slug=b["slug"])
-        row.name, row.description = b["name"], b["description"]
+        row.name, row.description, row.audience, row.project = b["name"], b["description"], b.get("audience"), b.get("project")
         s.add(row)
+        have[b["slug"]] = row
         row.items = []
         s.flush()
         row.items = [BlastItem(item=known[k], position=n) for n, k in enumerate(dict.fromkeys(b["items"]))]
+    take({b["slug"]: have[b["slug"]] for b in d["blasts"]}, {b["slug"]: b["id"] for b in d["blasts"] if b.get("id")})
+    for kind, n in d.get("last_id", {}).items():
+        db.put(s, f"last_{kind}", str(max(n, last(s)[kind])))
     for l in s.scalars(select(ItemLink)):
         s.delete(l)
     s.flush()

@@ -88,7 +88,7 @@ export function useStore(api: Api) {
       setItemIssues: (id: number, issues: number[]) => quiet(mutate(() => api.setItemIssues(id, issues),
         (d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, issues } : i)) }))),
       createBlast: (blast: Parameters<Api['createBlast']>[0]) => mutate(() => api.createBlast(blast)).then((r) => r.id, () => null),
-      patchBlast: (id: number, patch: { name?: string; description?: string }) => quiet(mutate(() => api.patchBlast(id, patch),
+      patchBlast: (id: number, patch: Parameters<Api['patchBlast']>[1]) => quiet(mutate(() => api.patchBlast(id, patch),
         (d) => ({ ...d, blasts: d.blasts.map((b) => (b.id === id ? { ...b, ...patch } : b)) }))),
       setBlastItems: (id: number, items: number[]) => quiet(mutate(() => api.setBlastItems(id, items),
         (d) => ({ ...d, blasts: d.blasts.map((b) => (b.id === id ? { ...b, items } : b)) }))),

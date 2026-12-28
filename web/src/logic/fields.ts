@@ -31,6 +31,8 @@ export const PLATFORM_NAMES: Record<string, string> = {
 export const WRITTEN: Platform[] = ['medium', 'linkedin', 'x', 'bluesky'];
 /** Clips aren't posted on their own, so a platform says nothing about them. */
 export const platformName = (i: Item) => (i.group === 'clip' ? '' : PLATFORM_NAMES[i.platform]);
+export const AUDIENCES = ['users', 'devs'] as const;
+export const AUDIENCE_NAMES: Record<string, string> = { users: 'Users', devs: 'Devs / Employers' };
 export const GROUP_NAMES: Record<string, string> = { written: 'Written', video: 'Videos', clip: 'Clips' };
 export const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
@@ -80,11 +82,13 @@ export function itemFields(data: Data): FieldDef<Item>[] {
   const blastName = (v: string) => blastNames.get(v) ?? `Blast ${v}`;
   const issue = issueName(data);
   return [
+    { id: 'id', label: 'ID', type: 'number', get: (r) => r.number },
     { id: 'title', label: 'Title', type: 'text', get: (r) => r.title },
     priority('post_priority', 'Post priority', (r: Item) => r.post_priority),
     priority('creation_priority', 'Creation priority', (r: Item) => r.creation_priority),
     fixed<Item>('platform', 'Platform', PLATFORMS, (r) => r.platform, (v) => PLATFORM_NAMES[v] ?? v),
     fixed<Item>('status', 'Status', STATUSES, (r) => r.status, cap),
+    fixed<Item>('audience', 'Audience', AUDIENCES, (r) => r.audience, (v) => AUDIENCE_NAMES[v] ?? v),
     {
       id: 'blast', label: 'Blast', type: 'multi', groupable: true, name: blastName,
       get: (r) => r.blasts.map(String),
@@ -111,11 +115,18 @@ export function itemFields(data: Data): FieldDef<Item>[] {
 }
 
 /** One row of the Blasts table: a blast with its posts looked up. */
-export interface BlastRow { blast: Blast; posts: Item[]; platforms: string[]; posted: number; gaps: number; priority: number | null /* the average of its posts, without those that have none */ }
+export interface BlastRow { blast: Blast; posts: Item[]; project: string; platforms: string[]; posted: number; gaps: number; priority: number | null /* the average of its posts, without those that have none */ }
 
 export function average(levels: (Level | null)[]): number | null {
   const set = levels.filter((l) => l !== null);
   return set.length ? set.reduce<number>((n, l) => n + l, 0) / set.length : null;
+}
+
+/** The project of a blast: its own, or else that of its posts. */
+export function blastProject(blast: Blast, posts: Item[]): string {
+  if (blast.project) return blast.project;
+  const all = new Set(posts.map((i) => i.project).filter((p) => !!p));
+  return all.size > 1 ? 'Multiple' : [...all][0] ?? 'None';
 }
 
 export function blastRows(data: Data): BlastRow[] {
@@ -123,7 +134,7 @@ export function blastRows(data: Data): BlastRow[] {
   return data.blasts.map((blast) => {
     const posts = blast.items.map((id) => items.get(id)).filter((i) => !!i);
     return {
-      blast, posts,
+      blast, posts, project: blastProject(blast, posts),
       platforms: [...new Set(posts.map((i) => i.platform).filter((p) => p !== 'none'))].map((p) => PLATFORM_NAMES[p]),
       posted: posts.filter((i) => i.status === 'posted').length,
       priority: average(posts.map((i) => i.post_priority)),
@@ -133,6 +144,9 @@ export function blastRows(data: Data): BlastRow[] {
 }
 
 export const BLAST_FIELDS: FieldDef<BlastRow>[] = [
+  { id: 'id', label: 'ID', type: 'number', get: (r) => r.blast.number },
+  fixed<BlastRow>('audience', 'Audience', AUDIENCES, (r) => r.blast.audience, (v) => AUDIENCE_NAMES[v] ?? v),
+  { id: 'project', label: 'Project', type: 'text', get: (r) => r.project },
   { id: 'name', label: 'Blast', type: 'text', get: (r) => r.blast.name },
   { ...priority('post_priority', 'Post priority', () => null), sortValue: (r: BlastRow) => r.priority },
   { id: 'posts', label: 'Posts', type: 'number', get: (r) => r.posts.length },
