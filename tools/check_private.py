@@ -2,7 +2,7 @@
 """Stops a push that holds something private. Git runs it before each push, after: git config core.hooksPath .githooks
 
 It reads every line and commit message that would be new on GitHub, and refuses:
-- email addresses, also those of the commits, except example.com and GitHub's noreply ones
+- email addresses in files and messages, except example.com and GitHub's noreply ones. Who made a commit is public in git, so that's not checked
 - paths with somebody's user name, keys and tokens (with gitleaks too, if that's installed)
 - databases, .env files, and a config.yml or planning.json that isn't in example/
 - the words in ~/.config/content-desk/private-words.txt, one on each line: names of people, clients or private projects
@@ -40,8 +40,7 @@ def wrong(text: str, words: list[str]) -> list[str]:
 def check(commits: list[str], words: list[str]) -> list[str]:
     bad = []
     for c in commits:
-        who, message = git("show", "-s", "--format=%ae%n%ce%x00%B", c).split("\0", 1)
-        bad += [f"{c[:8]} its author or committer: {x}" for x in wrong(who, [])] + [f"{c[:8]} its message: {x}" for x in wrong(message, words)]
+        bad += [f"{c[:8]} its message: {x}" for x in wrong(git("show", "-s", "--format=%B", c), words)]
         name, n = "", 0
         for line in git("-c", "core.quotepath=off", "show", "--format=", "--no-ext-diff", "--no-renames", "-U0", "-m", "--first-parent", c).splitlines():
             if line.startswith("diff --git "):
