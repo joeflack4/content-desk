@@ -4,6 +4,7 @@ __pycache__/
 .DS_Store
 node_modules/
 web/dist/
+web/test-results/
 # Your setup and data are kept outside this folder. These are for whoever puts them here anyway.
 /config.yml
 /data/

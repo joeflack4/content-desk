@@ -32,3 +32,11 @@ export function applyPriority(data: Data, c: PriorityChange): Data {
   }
   return { ...data, items, issues };
 }
+
+/** One blast at a new place, and all the others renumbered around it. */
+export function applyMove(data: Data, id: number, to: number): Data {
+  const order = [...data.blasts].sort((a, b) => (a.manual ?? Infinity) - (b.manual ?? Infinity)).map((b) => b.id);
+  const rest = order.filter((x) => x !== id);
+  rest.splice(to - 1, 0, id);
+  return { ...data, blasts: data.blasts.map((b) => ({ ...b, manual: rest.indexOf(b.id) + 1 })) };
+}

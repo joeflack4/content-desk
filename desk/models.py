@@ -96,6 +96,8 @@ class Blast(Base):
     description: Mapped[str] = mapped_column(default="")
     audience: Mapped[str | None]
     project: Mapped[str | None]                # only when it isn't simply the project of its posts
+    manual: Mapped[int | None]                 # its place in the manual order, from 1. See order.py
+    waiting: Mapped[bool] = mapped_column(default=False, server_default="0")   # had no post priority when it got its place
     items: Mapped[list["BlastItem"]] = relationship(order_by="BlastItem.position", cascade="all, delete-orphan", lazy="selectin", back_populates="blast")
 
 

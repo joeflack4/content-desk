@@ -1,7 +1,8 @@
-import { Fragment, useMemo, useState, type MutableRefObject, type ReactNode } from 'react';
+import { Fragment, useMemo, useRef, useState, type DragEvent, type MutableRefObject, type ReactNode } from 'react';
 import { AUDIENCE_NAMES, AUDIENCES, BLAST_FIELDS, blastProject, blastRows, cap, platformName, type BlastRow } from '../logic/fields';
 import { parseQuery, matchTerms, makeHaystack } from '../logic/search';
 import { sortRows, type Sort } from '../logic/sort';
+import { usePersisted } from '../prefs';
 import type { Actions } from '../store';
 import type { Audience, Blast, Data, Item } from '../types';
 import type { KeyTarget } from './ListView';
@@ -11,12 +12,13 @@ import { AudienceCell, Dialog, Icon, Popover, PriorityMark, PriorityPicker, Sear
 interface Props {
   data: Data; query: string; actions: Actions; openId: number | null; openItem: (id: number) => void;
   close: () => boolean; keys: MutableRefObject<KeyTarget | null>;
-  cards: boolean; setCards: (on: boolean) => void;
+  moving: boolean; cards: boolean; setCards: (on: boolean) => void;
 }
 
 const FIRST: Sort[] = [{ field: 'post_priority', dir: 'asc' }, { field: 'name', dir: 'asc' }];   // very high on top
+const MANUAL: Sort[] = [{ field: 'manual', dir: 'asc' }];
 const COLUMNS = [
-  { id: 'id', label: 'ID', width: 50, about: ABOUT.id }, { id: 'name', label: 'Blast' }, { id: 'project', label: 'Project', width: 104, about: ABOUT.project }, { id: 'audience', label: 'Audience', width: 78, about: ABOUT.audience },
+  { id: 'id', label: 'ID', width: 50, about: ABOUT.id }, { id: 'manual', label: 'Manual priority', width: 92, about: ABOUT.manual }, { id: 'name', label: 'Blast' }, { id: 'project', label: 'Project', width: 104, about: ABOUT.project }, { id: 'audience', label: 'Audience', width: 78, about: ABOUT.audience },
   { id: 'post_priority', label: 'Post priority', width: 104 }, { id: 'posts', label: 'Posts', width: 72 },
   { id: 'posted', label: 'Posted', width: 72 }, { id: 'platforms', label: 'Platforms', width: 230 }, { id: 'gaps', label: 'Gaps', width: 64, about: ABOUT.gaps },
 ];
@@ -33,10 +35,12 @@ function averageOf(posts: Item[]) {
   return `The average of its posts${without ? `, without the ${without} that ${without === 1 ? 'has' : 'have'} none` : ''}. Changing it sets all of them`;
 }
 
-export function Blasts({ data, query, actions, openId, openItem, close, keys, cards, setCards }: Props) {
+export function Blasts({ data, query, actions, openId, openItem, close, keys, moving, cards, setCards }: Props) {
   const [focus, setFocus] = useState<number | null>(null);
   const [opened, setOpened] = useState<Set<number>>(new Set());
-  const [sorts, setSorts] = useState(FIRST);
+  const [sorts, setSorts] = usePersisted('desk.blasts.sort', FIRST);
+  const before = useRef(FIRST);                     // the sort to go back to when manual order is switched off
+  const [drag, setDrag] = useState<{ id: number; at: number | null } | null>(null);   // `at`: the gap above this row
   const [form, setForm] = useState<Blast | 'new' | null>(null);
   const [remove, setRemove] = useState<Blast | null>(null);
   const rows = useMemo(() => blastRows(data), [data]);
@@ -44,11 +48,45 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, ca
   const shown = sortRows(rows, cards ? FIRST : sorts, BLAST_FIELDS)
     .filter(({ blast, posts, project }) => matchTerms(makeHaystack([blast.name, blast.description, project, blast.audience && AUDIENCE_NAMES[blast.audience], ...posts.map((i) => i.title)], ''), terms).ok);
 
+  // Manual order is nothing more than this sort: what you see is the order, so a place on screen is a number.
+  const manual = !cards && sorts.length === 1 && sorts[0].field === 'manual' && sorts[0].dir === 'asc';
+  const canDrag = manual && !terms.length && !moving;
+  const show = (id: number) => requestAnimationFrame(() => {
+    const tr = document.getElementById(`blast-${id}`);
+    tr?.focus({ preventScroll: true });
+    tr?.scrollIntoView({ block: 'nearest' });
+  });
+  const startManual = (id?: number) => {
+    if (!manual) before.current = sorts;
+    setSorts(MANUAL);
+    if (id !== undefined) { setFocus(id); show(id); }
+  };
+  const moveTo = async (id: number, to: number) => {
+    const seen = sortRows(rows, MANUAL, BLAST_FIELDS).map((r) => r.blast.id);
+    if (moving || seen[to - 1] === id) return;
+    setFocus(id);
+    await actions.moveBlast(id, to, seen);
+    show(id);
+  };
+  const gap = (e: DragEvent): number | null => {
+    const tr = (e.target as HTMLElement).closest<HTMLElement>('tr[data-at]');
+    if (!tr) return null;
+    const box = tr.getBoundingClientRect();
+    return Number(tr.dataset.at) + (tr.classList.contains('inside') || e.clientY > box.top + box.height / 2 ? 1 : 0);
+  };
+  const drop = (e: DragEvent) => {
+    e.preventDefault();
+    const at = gap(e);
+    const from = shown.findIndex((r) => r.blast.id === drag?.id);
+    setDrag(null);
+    if (canDrag && at !== null && from >= 0) void moveTo(shown[from].blast.id, at > from ? at : at + 1);
+  };
+
   const toggle = (id: number) => setOpened((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
   const openPost = (id: number) => { setFocus(null); openItem(id); };
 
   keys.current = {
-    ids: () => (focus !== null && shown.some((r) => r.blast.id === focus) ? [focus] : []),
+    ids: () => (!moving && focus !== null && shown.some((r) => r.blast.id === focus) ? [focus] : []),
     move: (by) => {
       if (!shown.length) return;
       const at = shown.findIndex((r) => r.blast.id === focus);
@@ -80,7 +118,12 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, ca
   return (
     <div className={`page blasts${cards ? '' : ' wide'}`}>
       <div className="page-head">
-        <p className="muted grow">A blast is a set of posts that go out together, in order.</p>
+        <p className="muted grow" role="status">{!manual ? 'A blast is a set of posts that go out together, in order.'
+          : moving ? 'Saving the new order…'
+          : terms.length ? 'Clear the search to drag rows. You can still click a number to change it.'
+          : 'Drag a row by its handle, or click its number. 1 goes out first.'}</p>
+        {!cards && <button type="button" className="btn" aria-pressed={manual} disabled={moving} data-tip={manual ? 'Go back to the sort from before' : 'Sort by manual priority, and drag rows to change it'}
+          onClick={() => (manual ? setSorts(before.current) : startManual())}><Icon name="drag" /> Manual order</button>}
         <button type="button" className="btn primary" onClick={() => setForm('new')}><Icon name="plus" /> New blast</button>
         <div className="segmented joined" role="radiogroup" aria-label="View">
           {[false, true].map((on) => (
@@ -97,7 +140,7 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, ca
             onClick={(e) => { if (!(e.target as HTMLElement).closest('li, [data-popover]')) setFocus(blast.id); }}>
             <header>
               <h2>{blast.name}</h2>
-              <span className="muted">ID {blast.number} · {row.project === 'None' ? 'No project' : row.project === 'Multiple' ? 'Multiple projects' : row.project}{blast.audience && ` · ${AUDIENCE_NAMES[blast.audience]}`} · {row.posts.length} {row.posts.length === 1 ? 'post' : 'posts'} · {row.posted} posted{row.platforms.length ? ` · ${row.platforms.join(', ')}` : ''}</span>
+              <span className="muted">ID {blast.number} · {blast.manual && `Manual priority ${blast.manual} · `}{row.project === 'None' ? 'No project' : row.project === 'Multiple' ? 'Multiple projects' : row.project}{blast.audience && ` · ${AUDIENCE_NAMES[blast.audience]}`} · {row.posts.length} {row.posts.length === 1 ? 'post' : 'posts'} · {row.posted} posted{row.platforms.length ? ` · ${row.platforms.join(', ')}` : ''}</span>
               <span className="grow" />
               {change(blast)}
             </header>
@@ -111,20 +154,38 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, ca
           </section>
         );
       }) : shown.length > 0 && (
-        <div className="blast-table">
+        <div className={`blast-table${moving ? ' moving' : ''}`} inert={moving} aria-busy={moving}>
           <table>
             <colgroup>{COLUMNS.map((c) => <col key={c.id} style={{ width: c.width }} />)}</colgroup>
             <thead><tr>{COLUMNS.map((c) => <SortHead key={c.id} {...c} field={BLAST_FIELDS.find((f) => f.id === c.id)} sorts={sorts} setSorts={setSorts} />)}</tr></thead>
-            <tbody>
-              {shown.map((row) => {
+            <tbody onDragOver={(e) => { if (!drag) return; const at = gap(e); if (at === null) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (at !== drag.at) setDrag({ ...drag, at }); }}
+              onDragLeave={(e) => { if (drag && !e.currentTarget.contains(e.relatedTarget as Node | null)) setDrag({ ...drag, at: null }); }}
+              onDrop={(e) => { if (drag) drop(e); }}>
+              {shown.map((row, at) => {
                 const { blast } = row;
                 const isOpen = opened.has(blast.id);
+                const line = !drag || drag.at === null ? '' : drag.at === at ? ' drop-above' : drag.at === shown.length && at === shown.length - 1 ? ' drop-below' : '';
                 return (
                   <Fragment key={blast.id}>
-                    <tr id={`blast-${blast.id}`} className={`row${focus === blast.id ? ' focused' : ''}`} tabIndex={focus === blast.id ? 0 : -1}
+                    <tr id={`blast-${blast.id}`} data-at={at} className={`row${focus === blast.id ? ' focused' : ''}${drag?.id === blast.id ? ' dragging' : ''}${isOpen && line === ' drop-below' ? '' : line}`} tabIndex={focus === blast.id ? 0 : -1}
                       onFocus={(e) => { if (e.target === e.currentTarget) setFocus(blast.id); }}
-                      onClick={(e) => { if ((e.target as HTMLElement).closest('button:not([data-double] *), [data-popover]')) return; setFocus(blast.id); toggle(blast.id); }}>
+                      onClick={(e) => { if ((e.target as HTMLElement).closest('button:not([data-double] *), .grip, [data-popover]')) return; setFocus(blast.id); toggle(blast.id); }}>
                       <td className="num muted">{blast.number}</td>
+                      <td className="c-manual"><div>
+                        <span className="grip" draggable role="button" tabIndex={-1} aria-label={canDrag ? `Drag ${blast.name}` : `Sort by manual priority, to move ${blast.name}`}
+                          data-tip={canDrag ? 'Drag to move' : manual ? 'Clear the search to drag' : 'Sort by manual priority, so that you can drag'}
+                          onClick={() => { if (!manual) startManual(blast.id); }}
+                          onDragStart={(e) => {
+                            // In another sort, a place on screen says nothing about this order. So switch to it first, and move nothing.
+                            if (!canDrag) { e.preventDefault(); if (!manual) startManual(blast.id); return; }
+                            e.dataTransfer.setData('text/plain', blast.name);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setDragImage(e.currentTarget.closest('tr')!, 60, 16);
+                            setDrag({ id: blast.id, at: null });
+                          }}
+                          onDragEnd={() => setDrag(null)}><Icon name="drag" /></span>
+                        <Place blast={blast} of={data.blasts.length} move={(to) => void moveTo(blast.id, to)} />
+                      </div></td>
                       <td>
                         <button type="button" className="opener" aria-expanded={isOpen} onClick={() => { setFocus(blast.id); toggle(blast.id); }}>
                           <Icon name={isOpen ? 'down' : 'right'} /><span className="title" data-cut>{blast.name}</span>
@@ -139,7 +200,7 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, ca
                       <td data-tip={row.posts.filter((i) => i.gaps.length).map((i) => `${i.title}: ${i.gaps.join(', ')}`).join('\n')}>{row.gaps > 0 && <span className="gap-count num">{row.gaps}</span>}</td>
                     </tr>
                     {isOpen && (
-                      <tr className="inside"><td colSpan={COLUMNS.length}>
+                      <tr data-at={at} className={`inside${line === ' drop-below' ? line : ''}`}><td colSpan={COLUMNS.length}>
                         {blast.description && <p>{blast.description}</p>}
                         {posts(row, change(blast))}
                       </td></tr>
@@ -162,6 +223,21 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, ca
         </Dialog>
       )}
     </div>
+  );
+}
+
+/** Its number in the manual order. Click to type another, which works in any sort. */
+function Place({ blast, of, move: go }: { blast: Blast; of: number; move: (to: number) => void }) {
+  const now = blast.manual;
+  return (
+    <Popover className="cell-btn num" title="Click to type another place" ariaLabel={`Manual priority of ${blast.name}: ${now ?? 'none'}. Change`} label={now ?? '–'}>
+      {(close) => (
+        <form className="menu place" onSubmit={(e) => { e.preventDefault(); const to = Number(new FormData(e.currentTarget).get('to')); close(); if (to) go(to); }}>
+          <label>Move to <input name="to" type="number" min={1} max={of} step={1} required defaultValue={now ?? ''} onFocus={(e) => e.target.select()} /> of {of}</label>
+          <button type="submit" className="btn">Move</button>
+        </form>
+      )}
+    </Popover>
   );
 }
 

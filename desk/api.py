@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import actions as A
-from . import backup, chat, chat_tools, db, planning, push, sync, versions
+from . import backup, chat, chat_tools, db, order, planning, push, sync, versions
 from .models import Blast, File, Item
 from .scan import MEDIA
 from .vocab import APP, REPO, offline
@@ -45,6 +45,8 @@ def keep_fresh(minutes: float) -> None:
 @asynccontextmanager
 async def lifespan(_):
     db.migrate()
+    with db.session() as s:
+        order.arrange(s)       # the first time, after an update
     if not offline():
         sender.start()
         sender.poke()      # what was left from last time
@@ -159,6 +161,11 @@ class BlastChange(BaseModel):
     description: str | None = None
     audience: str | None = None
     project: str | None = None          # "": the project of its posts
+
+
+class Move(BaseModel):
+    to: int = Field(ge=1)
+    seen: list[int]
 
 
 class Items(BaseModel):
@@ -278,6 +285,14 @@ def patch_blast(id_: int, b: BlastChange):
             row.audience = A.known_audience(b.audience)
         if b.project is not None:
             row.project = b.project.strip() or None
+    return change(work)
+
+
+@app.post("/api/blasts/{id_}/move")
+def move_blast(id_: int, b: Move):
+    def work(s):
+        message, undo = A.move_blast(s, one(s, Blast, id_), b.to, b.seen)
+        return {"message": message, "undo": undo}
     return change(work)
 
 

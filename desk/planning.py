@@ -7,7 +7,7 @@ from collections import defaultdict
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import db
+from . import db, order
 from .models import Blast, BlastItem, Issue, Item, ItemLink
 from .text import digest
 from .settings import FOLDER
@@ -70,7 +70,8 @@ def dump(s: Session) -> str:
         if d or not i.missing:
             items[i.key] = {"id": i.number, **d}
     issues = {str(n): p for n, p in s.execute(select(Issue.number, Issue.post_priority).where(Issue.post_priority.is_not(None)).order_by(Issue.number))}
-    blasts = [{"id": b.number, "slug": b.slug, "name": b.name, "description": b.description, **{f: v for f in ("audience", "project") if (v := getattr(b, f))}, "items": [x.item.key for x in b.items]} for b in s.scalars(select(Blast).order_by(Blast.slug))]
+    blasts = [{"id": b.number, "slug": b.slug, "name": b.name, "description": b.description, **{f: v for f in ("audience", "project", "waiting") if (v := getattr(b, f))}, "items": [x.item.key for x in b.items]} for b in s.scalars(select(Blast).order_by(Blast.slug))]
+    in_order = s.scalars(select(Blast.slug).where(Blast.manual.is_not(None)).order_by(Blast.manual))
     key = dict(s.execute(select(Item.id, Item.key)).all())
     links = sorted([key[l.from_id], l.kind, key[l.to_id]] for l in s.scalars(select(ItemLink)))
     line = lambda v: json.dumps(v, ensure_ascii=False)
@@ -79,12 +80,14 @@ def dump(s: Session) -> str:
             f' "last_id": {line(last(s))},\n'
             f' "items": {block([f"{line(k)}: {line(v)}" for k, v in items.items()], "{", "}")},\n'
             f' "ideas": {block([f"{line(k)}: {v}" for k, v in issues.items()], "{", "}")},\n'
+            f' "manual_order": {block([line(x) for x in in_order], "[", "]")},\n'
             f' "blasts": {block([line(b) for b in blasts], "[", "]")},\n'
             f' "links": {block([line(x) for x in links], "[", "]")}\n}}\n')
 
 
 def save(s: Session) -> None:
     fill(s)
+    order.arrange(s)
     text = dump(s)
     if digest(text) != db.get(s, "planning") or not PATH.exists():
         PATH.parent.mkdir(exist_ok=True)
@@ -121,12 +124,17 @@ def load(s: Session) -> bool:
     for b in d["blasts"]:
         row = have.get(b["slug"]) or Blast(slug=b["slug"])
         row.name, row.description, row.audience, row.project = b["name"], b["description"], b.get("audience"), b.get("project")
+        row.waiting = b.get("waiting", False)
         s.add(row)
         have[b["slug"]] = row
         row.items = []
         s.flush()
         row.items = [BlastItem(item=known[k], position=n) for n, k in enumerate(dict.fromkeys(b["items"]))]
     take({b["slug"]: have[b["slug"]] for b in d["blasts"]}, {b["slug"]: b["id"] for b in d["blasts"] if b.get("id")})
+    if "manual_order" in d:                       # one that isn't in it gets its place when this is saved
+        place = {slug: n for n, slug in reversed(list(enumerate(d["manual_order"], 1)))}
+        for b in d["blasts"]:
+            have[b["slug"]].manual = place.get(b["slug"])
     for kind, n in d.get("last_id", {}).items():
         db.put(s, f"last_{kind}", str(max(n, last(s)[kind])))
     for l in s.scalars(select(ItemLink)):

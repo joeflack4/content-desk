@@ -185,7 +185,7 @@ export function App({ api }: { api: Api }) {
         <div className="view" hidden={isFull}>
           {tab === 'content' && <Content {...list} state={lists.content} setState={setContent} />}
           {tab === 'issues' && <Issues {...list} state={lists.issues} setState={setIssues} />}
-          {tab === 'blasts' && <Blasts {...page} cards={route.cards} setCards={(cards) => go({ cards })} />}
+          {tab === 'blasts' && <Blasts {...page} moving={store.moving} cards={route.cards} setCards={(cards) => go({ cards })} />}
           {tab === 'unlinked' && <Unlinked {...page} />}
         </div>
         {(item || issue) && (

@@ -8,7 +8,7 @@ from pathlib import Path
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from . import db, github, scan
+from . import db, github, order, scan
 from . import text as T
 from .models import Blast, BlastItem, File, Issue, Item, ItemIssue, ItemLink, Label, LabelChange
 from .vocab import AUDIENCES, GITHUB, GROUP_OF, LEVEL_NAMES, LEVELS, LINK_KINDS, PLATFORM, PLATFORMS, PREFIX, REPO, SET, STATUSES, level_from
@@ -87,7 +87,7 @@ def data(s: Session) -> dict:
     return {
         "items": rows, "issues": out_issues,
         "labels": [{"name": x.name, "color": x.color, "description": x.description, "group": group[x.name]} for x in labels if x.name != SET.hide_label and not x.name.startswith(("priority:", "effort:", PREFIX["post"]))],
-        "blasts": [{"id": b.id, "number": b.number, "slug": b.slug, "name": b.name, "description": b.description, "audience": b.audience, "project": b.project, "items": [x.item_id for x in b.items if x.item_id in ids]} for b in s.scalars(select(Blast).order_by(Blast.name))],
+        "blasts": [{"id": b.id, "number": b.number, "slug": b.slug, "name": b.name, "description": b.description, "audience": b.audience, "project": b.project, "manual": b.manual, "items": [x.item_id for x in b.items if x.item_id in ids]} for b in s.scalars(select(Blast).order_by(Blast.name))],
         "coverage": {
             "unlinked_items": [i.id for i in items if not i.issues] if GITHUB else [],
             "unclaimed_files": [{"path": f.path, "folder": f.folder or str(Path(f.path).parent), "size": f.size} for f in s.scalars(select(File).where(~File.claimed).order_by(File.path))],
@@ -205,7 +205,17 @@ def set_priority(s: Session, target: str, ids: list[int], which: str, level: int
     return text, undo
 
 
+def move_blast(s: Session, b: Blast, to: int, seen: list[int]) -> tuple[str, dict]:
+    """`seen`: the order on the screen. If another program changed it meanwhile, the place there means something else here."""
+    if seen != [x.id for x in order.arrange(s)]:
+        raise Conflict("The order had changed meanwhile, so nothing was moved. This is the new one")
+    was = order.move(s, b, to)
+    return f"{b.name}: manual priority {b.manual}", {"moved": [b.id, was]}
+
+
 def undo(s: Session, u: dict) -> None:
+    if u.get("moved") and (b := s.get(Blast, u["moved"][0])):
+        order.move(s, b, u["moved"][1])
     items = []
     for id_, level, source in u.get("items", []):
         if i := s.get(Item, id_):
