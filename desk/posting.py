@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from . import actions as A
 from .models import Blast, Item
-from .vocab import PLATFORM, REPO, SET
+from .vocab import GROUP_OF, PLATFORM, REPO, SET
 
 START = "Start a sub-session with the latest Opus model, and have it handle all of this:"
 STOP = "Stop before the last button ({buttons}). I check the screen, and click it myself."
@@ -76,11 +76,14 @@ def for_post(s: Session, i: Item) -> str:
     if why := no_post(i):
         raise A.Problem(why)
     t = A.get_text(s, i)
-    if not t["body"].strip():
-        raise A.Problem("There's no text yet")
+    body = t["body"]
+    if not body.strip():
+        if GROUP_OF[i.kind] != "video":
+            raise A.Problem("There's no text yet")
+        body = "(There's no description yet. Ask me for one.)"
     name, skill = PLATFORM[i.platform]["name"], SET.posting["skills"].get(i.platform)
     return fill(SET.posting["post"] or POST, how=f"Use the skill {skill} for the post with ID {i.number}." if skill else BY_HAND.format(platform=name), skill=skill or "", folder=folder(),
-                title=i.title, platform=name, id=i.number, key=i.key, text=(f"{t['subject']}\n\n" if t["subject"] else "") + t["body"])
+                title=i.title, platform=name, id=i.number, key=i.key, text=(f"{t['subject']}\n\n" if t["subject"] else "") + body)
 
 
 def for_blast(b: Blast) -> str:

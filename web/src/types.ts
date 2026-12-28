@@ -34,6 +34,7 @@ export interface Item {
   words: number;
   chars: number;
   over_limit: boolean;         // longer than the platform allows
+  no_description: boolean;     // a video whose description.txt has no description yet
   gaps: string[];              // placeholders still in the text, e.g. "[article link]"
   seconds: number | null;      // videos
   url: string | null;          // where it was posted or uploaded

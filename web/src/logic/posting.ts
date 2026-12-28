@@ -13,6 +13,7 @@ export function noPost(item: Item): string | null {
 export function unready(item: Item, data: Data): string[] {
   const limit = data.platforms.find((p) => p.id === item.platform)?.limit ?? null;
   const out = item.gaps.length ? [`${item.gaps.length === 1 ? 'a gap' : `${item.gaps.length} gaps`}: ${item.gaps.join(', ')}`] : [];
+  if (item.no_description) out.push('no description yet');
   if (item.kind === 'thread' && limit && item.chars > limit) out.push('a thread: more than one post');
   else if (item.over_limit) out.push(`too long: ${item.chars} of ${limit} characters`);
   return out;

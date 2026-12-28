@@ -18,6 +18,7 @@ describe('what can be posted', () => {
   it('names gaps and lengths', () => {
     expect(unready(post({}), data)).toEqual([]);
     expect(unready(post({ gaps: ['[article link]'], over_limit: true, chars: 312 }), data)).toEqual(['a gap: [article link]', 'too long: 312 of 280 characters']);
+    expect(unready(post({ group: 'video', no_description: true }), data)).toEqual(['no description yet']);
     expect(unready(post({ kind: 'thread', chars: 600 }), data)).toEqual(['a thread: more than one post']);
   });
   it('sorts the posts of a blast', () => {
