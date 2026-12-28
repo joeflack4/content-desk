@@ -175,6 +175,12 @@ class Settle(BaseModel):
     issue: int | None = None
 
 
+class NewPost(BaseModel):
+    platforms: list[str]
+    subject: str = ""
+    body: str
+
+
 class Items(BaseModel):
     items: list[int]
 
@@ -318,6 +324,11 @@ def move_blast(id_: int, b: Move):
 @app.put("/api/blasts/{id_}/items")
 def put_blast_items(id_: int, b: Items):
     return change(lambda s: A.set_blast_items(s, one(s, Blast, id_), b.items))
+
+
+@app.post("/api/blasts/{id_}/posts")
+def post_post(id_: int, b: NewPost):
+    return change(lambda s: {"ids": [i.id for i in versions.add_to_blast(s, one(s, Blast, id_), b.platforms, b.subject, b.body)]})
 
 
 @app.delete("/api/blasts/{id_}")

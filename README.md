@@ -82,7 +82,7 @@ All settings, and what to do when something doesn't work: **[docs/setup.md](docs
 
 | Page | What for |
 |---|---|
-| Blasts | Posts that go out together. A blast's priority is the average of its posts, and setting it sets all of them. Its project is that of its posts. **Manual order** sorts them your way: drag a row, or click its number. The app opens here |
+| Blasts | Posts that go out together. A blast's priority is the average of its posts, and setting it sets all of them. Its project is that of its posts. **Manual order** sorts them your way: drag a row, or click its number. **Add new** writes a post into it, and **Add existing** takes one that's there. The app opens here |
 | Content | Every post, video and clip. Opens on the written ones. **Mark Done** takes posts that are out off the lists, and **Show Done** brings them back, here and under Blasts |
 | Issues | Every idea, with or without content |
 | Unlinked | Posts without an issue, and files that belong to no post. Link them, or hide what doesn't matter: hidden things don't count |

@@ -7,6 +7,7 @@ export class ApiError extends Error {
 
 type WithData<T = object> = Promise<{ data: Data } & T>;
 export interface Link { from: number; to: number; kind: LinkKind }
+export interface NewPost { platforms: Platform[]; subject: string; body: string }
 export interface Settle { entries: [SettledKind, string][]; how: 'hide' | 'link' | 'open'; issue?: number }
 export interface Api {
   getData(): Promise<Data>;
@@ -24,6 +25,7 @@ export interface Api {
   patchBlast(id: number, patch: { name?: string; description?: string; audience?: Audience; project?: string }): WithData;
   setBlastItems(id: number, items: number[]): WithData;
   moveBlast(id: number, to: number, seen: number[]): WithData<{ message: string; undo: Undo }>;
+  addPost(id: number, post: NewPost): WithData<{ ids: number[] }>;
   deleteBlast(id: number): WithData;
   settle(change: Settle): WithData<{ message: string; undo: Undo }>;
   addLink(link: Link): WithData;
@@ -79,6 +81,7 @@ export const realApi: Api = {
   patchBlast: (id, patch) => call('PATCH', `/api/blasts/${id}`, patch),
   setBlastItems: (id, items) => call('PUT', `/api/blasts/${id}/items`, { items }),
   moveBlast: (id, to, seen) => call('POST', `/api/blasts/${id}/move`, { to, seen }),
+  addPost: (id, post) => call('POST', `/api/blasts/${id}/posts`, post),
   deleteBlast: (id) => call('DELETE', `/api/blasts/${id}`),
   settle: (change) => call('POST', '/api/unlinked', change),
   addLink: (link) => call('POST', '/api/links', link),

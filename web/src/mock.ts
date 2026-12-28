@@ -99,7 +99,7 @@ export function makeData(): Data {
   }
   const names = ['Garden app launch', 'Search that forgives typos', 'Printing a map', 'Recipe box demo week', 'Video backlog'];
   const blasts: Blast[] = names.map((name, i) => ({
-    id: i + 1, number: i + 1, audience: i % 2 ? 'devs' : 'users', project: i === 4 ? 'Multiple' : null, manual: i + 1, slug: name.toLowerCase().replace(/ /g, '-'), name,
+    id: i + 1, number: i + 1, audience: i % 2 ? 'devs' : 'users', project: i === 4 ? 'Multiple' : null, manual: i + 1, folder: `posts/blast-${i + 1}`, slug: name.toLowerCase().replace(/ /g, '-'), name,
     description: i === 4 ? '' : 'Article first, then the short posts that point to it.',
     items: [2 + i * 7, 3 + i * 7, 9 + i * 7, 4 + i * 13, ...(i < 2 ? [30] : [])].filter((v, j, a) => a.indexOf(v) === j),
   }));
@@ -321,7 +321,7 @@ export function createMockApi(): Api {
     },
     createBlast: async ({ name, description, items, audience, project }) => {
       const id = Math.max(0, ...data.blasts.map((b) => b.id)) + 1;
-      data = { ...data, blasts: [...data.blasts, { id, number: id, slug: `blast-${id}`, name, description: description ?? '', audience: audience ?? null, project: project || null, manual: data.blasts.length + 1, items: [] }] };
+      data = { ...data, blasts: [...data.blasts, { id, number: id, slug: `blast-${id}`, name, description: description ?? '', audience: audience ?? null, project: project || null, manual: data.blasts.length + 1, folder: `posts/blast-${id}`, items: [] }] };
       setBlastItems(id, items ?? []);
       return reply({ id });
     },
@@ -336,6 +336,16 @@ export function createMockApi(): Api {
       return reply({ message: `${name}: manual priority ${to}`, undo });
     },
     setBlastItems: async (id, list) => { setBlastItems(id, list); return reply({}); },
+    addPost: async (id, { platforms, subject, body }) => {
+      const blast = data.blasts.find((b) => b.id === id)!;
+      const like = data.items.find((i) => blast.items.includes(i.id)) ?? data.items[0];
+      const ids = platforms.map((_, k) => Math.max(...data.items.map((i) => i.id)) + 1 + k);
+      const kind = platforms[0] === 'medium' ? 'article' as const : 'post' as const;
+      data = { ...data, items: [...data.items, ...platforms.map((platform, k) => ({ ...like, id: ids[k], number: ids[k], key: `${blast.folder}/new-${ids[k]}`, platform, kind, group: 'written' as const, title: subject || body.split('\n')[0].slice(0, 80), text: body, chars: countChars(body, platform), words: countWords(body), seconds: null, url: null, posted_at: null, gaps: [], status: 'draft' as const, over_limit: false,
+        folder: blast.folder!, section: kind === 'article' ? null : platform, path: `${blast.folder}/${kind === 'article' ? 'blog-post' : 'social-posts'}.md`, blasts: [], links: [], updated_at: new Date().toISOString() }))] };
+      setBlastItems(id, [...data.blasts.find((b) => b.id === id)!.items, ...ids]);
+      return reply({ ids });
+    },
     deleteBlast: async (id) => {
       setBlastItems(id, []);
       data = { ...data, blasts: data.blasts.filter((b) => b.id !== id).map((b) => ({ ...b, manual: b.manual! - (b.manual! > data.blasts.find((x) => x.id === id)!.manual! ? 1 : 0) })) };

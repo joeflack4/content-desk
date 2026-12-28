@@ -36,6 +36,7 @@ The app syncs when it starts, every 30 minutes, and when you press Sync. `desk s
 
 One item is one text on one platform. The posts in the same folder are versions of one story, and the tabs in the panel move between them (`desk/versions.py`).
 
+- **A new post in a blast** (*Add new*) goes into the folder that holds most of the blast's written posts, and takes over their issues. A blast without any gets a new folder, named after it, beside most of your written ones, with a `content.yml` for its issues. One text for several platforms gets one heading, such as `## X / Bluesky`.
 - **A new version** goes under its own heading in the folder's `social-posts.md`, or in `blog-post.md` for Medium. It takes over the issues, blasts and post priority of the post it was started from.
 - **A shared text**, such as one under "X / Bluesky", is split the first time it's changed for one of them: that one gets a heading of its own, and `content.yml` says who is left on the old one.
 - **Every save** checks that the other sections of the file still hold the same text, or it writes nothing.
