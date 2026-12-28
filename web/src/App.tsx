@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Api } from './api';
 import { Blasts } from './components/Blasts';
 import { Chat } from './components/Chat';
+import { Commit } from './components/Commit';
 import { Content } from './components/Content';
 import { IssuePanelBody } from './components/IssuePanel';
 import { Issues } from './components/Issues';
@@ -11,6 +12,7 @@ import { Panel } from './components/Panel';
 import { Dialog, fmtDate, Icon, Popover } from './components/ui';
 import { Tips } from './components/Tips';
 import { Unlinked, unlinkedCount } from './components/Unlinked';
+import { blastFor } from './logic/chat';
 import { parseHotkey } from './logic/hotkeys';
 import { usePersisted } from './prefs';
 import { useStore } from './store';
@@ -41,6 +43,7 @@ export function App({ api }: { api: Api }) {
   const [lists, setLists] = useState<{ content: ListState; issues: ListState }>(() => ({ content: newListState(), issues: newListState() }));
   const [width, setWidth] = usePersisted('desk.panel', 520);
   const [unsaved, setUnsaved] = useState(false);
+  const [picked, setPicked] = useState<number | null>(null);   // the blast that the chat and the Commit button are about
   const guard = useRef<Guard | null>(null);
   const keys = useRef<KeyTarget | null>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -142,6 +145,7 @@ export function App({ api }: { api: Api }) {
   const { tab, id, full, chat } = route;
   const item = tab !== 'issues' && id !== null ? data.items.find((i) => i.id === id) : undefined;
   const issue = tab === 'issues' && id !== null ? data.issues.find((i) => i.number === id) : undefined;
+  const blast = blastFor(item?.blasts ?? [], picked);
   const isFull = full && !!(item || issue);
   const badge = unlinkedCount(data.coverage);
   const gh = data.github;
@@ -186,16 +190,19 @@ export function App({ api }: { api: Api }) {
         </div>
         {(item || issue) && (
           <Panel full={isFull} width={width} setWidth={setWidth} close={() => close()} toggleFull={() => go({ full: !full, chat: false })} className={chat && item ? 'chatting' : ''}
-            tabs={item && (isFull
+            tabs={item && <>
+              <Commit item={item} data={data} blast={blast} api={api} store={store} unsaved={unsaved} />
+              {isFull
               ? <div className="segmented" role="tablist" aria-label="On the right">
                 <button type="button" role="tab" aria-selected={!chat} onClick={() => go({ chat: false })}>About</button>
                 <button type="button" role="tab" aria-selected={chat} onClick={() => go({ chat: true })}>Chat</button>
               </div>
-              : <button type="button" className="btn" data-tip="Ask Claude about this blast, or for a change. Opens the full page" onClick={() => go({ full: true, chat: true })}><Icon name="chat" /> Chat</button>)}
+              : <button type="button" className="btn" data-tip="Ask Claude about this blast, or for a change. Opens the full page" onClick={() => go({ full: true, chat: true })}><Icon name="chat" /> Chat</button>}
+            </>}
             label={item ? 'Post' : 'Issue'} title={<span className="muted">{item ? item.title : `#${issue!.number}`}</span>}>
             {item && <ItemPanelBody key={item.id} item={item} data={data} labels={labels} api={api} store={store} guard={guard} close={close} about={!chat} onUnsaved={setUnsaved}
               openItem={(n) => (tab === 'issues' ? openItemFromIssues(n) : open(n))} />}
-            {item && <Chat item={item} data={data} api={api} store={store} hidden={!chat} unsaved={unsaved} save={() => void guard.current?.save()} />}
+            {item && <Chat item={item} data={data} api={api} store={store} blast={blast} pickBlast={setPicked} hidden={!chat} unsaved={unsaved} save={() => void guard.current?.save()} />}
             {issue && <IssuePanelBody key={issue.number} issue={issue} data={data} labels={labels} actions={actions} openItem={openItemFromIssues} />}
           </Panel>
         )}

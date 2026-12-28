@@ -107,6 +107,8 @@ export interface ChatView {
   problem: string | null;      // why it can't be used, such as "Claude Code isn't installed"
   messages: ChatMessage[];
 }
+/** GET /api/items/:id/uncommitted?blast=... : files in the blast's folders that git doesn't have yet. `pushes`: there's a GitHub copy to send them to. */
+export interface Uncommitted { files: { path: string; kind: 'new' | 'changed' | 'deleted'; text: boolean }[]; pushes: boolean }
 /*
 Every change returns `{ data: Data }` plus what's listed, so the app replaces its copy in one step.
 
@@ -129,6 +131,7 @@ DELETE /api/links              { from, to, kind }             -> { data }
 POST   /api/sync               { force?: boolean }            -> { data, message }
 POST   /api/github/push                                       -> { data, message }    sends the waiting label changes now
 POST   /api/items/:id/refresh?blast=...                        -> { data }     reads only the files of this post's blast again, without GitHub
+POST   /api/items/:id/commit?blast=...  { paths }                -> { data, message }   commits these files and no others. 409 { detail } when it can't now
 POST   /api/chat               { item, blast?, text }          -> ChatView     starts an answer. 409 while another one is being written
 GET    /api/chat/:key/live                                     server-sent events: the last ChatMessage, again each time it grows, then "end"
 POST   /api/chat/stop          { key }

@@ -103,7 +103,7 @@ Search and filters always cover all rows, not just the page you see. Priority ch
 
 **Unaffiliated** means that the file doesn't say which platform a text is for. Move it to one, or delete it. Deleted texts are copied to `~/.local/share/content-desk/trash/` first.
 
-**Saving changes the content file itself**, and only the part that gets posted. Commit that when you're done.
+**Saving changes the content file itself**, and only the part that gets posted. **Commit files**, at the top of an open post, shows what git doesn't have yet in the blast's folders. Tick what you want: it commits those files, and pushes them if the repo has a remote named `origin`.
 
 ### Chat
 

@@ -32,8 +32,8 @@ They're in `content-desk/config.yml` in your content folder. Commit that file wi
 | `guides` | `content-desk/blast-agent.md` | Files with instructions for the chat |
 | `agents_file` | a line that points to the first guide | What `desk agents` puts in each content folder as `AGENTS.md` |
 | `chat_model` | `sonnet` | The model for the chat |
-| `branch` | `main` | The branch that `--commit` works on |
-| `commit_as` | git's own | `{name: ..., email: ...}` for the commits of `--commit` |
+| `branch` | `main` | The branch that `--commit` and the Commit button work on |
+| `commit_as` | git's own | `{name: ..., email: ...}` for the commits that the app makes |
 
 ### Your own folders
 
@@ -128,6 +128,7 @@ Any part of a post's name that fits only one post will do.
 
 | You see | Do |
 |---|---|
+| "... was also changed on GitHub" when you commit | Your text is still there, not committed. Bring the two together in a terminal (`git stash`, `git pull`, `git stash pop`), or ask an agent |
 | "doesn't know your content folder yet" | `uv run desk init <folder>` |
 | No posts | Is each story in its own folder, such as `posts/my-story/`? Unlinked lists the files that no rule covers |
 | No ideas | `github:` in `content-desk/config.yml`, then `gh auth status`. The top bar shows GitHub's error |

@@ -83,6 +83,8 @@ flowchart LR
 - merges item by item when GitHub's copy changed too. If both changed the same item, the app's choice wins
 - takes its commit back if the push fails, and tries again
 
+**Texts are committed only when you press the button**, and only the files you tick. It follows the same rules, with one difference: `planning.json` can be merged item by item, a text can't. If a changed text is also new on GitHub, it says so and changes nothing. The chat has no tool for this, so it can't commit by itself.
+
 ## Label changes
 
 A priority change is saved locally at once, then waits in `label_changes`. A few seconds after the last key press they go to GitHub together, up to 10 issues in a call, because GitHub stops a call after 10 seconds. If GitHub is rate-limited or offline they stay and go next time.
