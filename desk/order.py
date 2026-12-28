@@ -1,14 +1,23 @@
 """The manual order of the blasts: 1, 2, 3 and so on, without gaps. 1 goes out first.
 
-A new blast gets its place from its post priority: last among those with the same one. After that only you move it."""
+A new blast gets its place from its post priority: last among those with the same one. For its first day it
+moves along when that priority changes, because whoever makes it often sets the priority a moment later. After that, or
+once you move it by hand, only you move it."""
 from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .models import Blast, BlastItem, Item
 
+NEW = timedelta(days=1)
 NONE = float("inf")      # no post priority: after everything that has one
+
+
+def stamp(t: datetime) -> str:
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def levels(s: Session) -> dict[int, float]:
@@ -37,13 +46,28 @@ def arrange(s: Session) -> list[Blast]:
     """Gives new blasts their place, and closes gaps. Returns all of them in order."""
     s.flush()
     level = levels(s)
+    now = datetime.now(timezone.utc)
     rows = sorted(s.scalars(select(Blast)), key=lambda b: (b.manual is None, b.manual or 0, b.id))
-    # One that had no priority yet waits for its real place, unless you moved it.
-    new = [b for b in rows if b.manual is None or (b.waiting and b.id in level)]
+    first = len(rows) > 1 and all(b.manual is None for b in rows)          # the first order of a folder: none of these is new
+    for b in rows:
+        if b.new_until and b.new_until <= stamp(now):
+            b.new_until = b.placed_for = None
+        elif b.new_until and b.placed_for is None:                         # from planning.json, with its place
+            b.placed_for = level.get(b.id)
+
+    def due(b: Blast) -> bool:
+        if b.manual is None or (b.waiting and b.id in level):
+            return True
+        return bool(b.new_until) and b.id in level and level[b.id] != b.placed_for
+
+    new = [b for b in rows if due(b)]
     rows = [b for b in rows if b not in new]
     for b in sorted(new, key=lambda b: b.id):
         rows.insert(spot([level.get(x.id, NONE) for x in rows], level.get(b.id, NONE)), b)
         b.waiting = b.id not in level
+        if not first and not b.new_until:
+            b.new_until = stamp(now + NEW)
+        b.placed_for = level.get(b.id) if b.new_until else None
     for n, b in enumerate(rows, 1):
         if b.manual != n:
             b.manual = n
@@ -57,7 +81,7 @@ def move(s: Session, blast: Blast, to: int) -> int:
     was = rows.index(blast) + 1
     rows.remove(blast)
     rows.insert(max(1, min(to, len(rows) + 1)) - 1, blast)
-    blast.waiting = False
+    blast.waiting, blast.new_until, blast.placed_for = False, None, None
     for n, b in enumerate(rows, 1):
         b.manual = n
     s.flush()

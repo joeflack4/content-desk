@@ -98,6 +98,8 @@ class Blast(Base):
     project: Mapped[str | None]                # only when it isn't simply the project of its posts
     manual: Mapped[int | None]                 # its place in the manual order, from 1. See order.py
     waiting: Mapped[bool] = mapped_column(default=False, server_default="0")   # had no post priority when it got its place
+    new_until: Mapped[str | None]              # until then it follows its post priority. None: only you move it
+    placed_for: Mapped[float | None]           # the post priority it got its place for, while it's new
     items: Mapped[list["BlastItem"]] = relationship(order_by="BlastItem.position", cascade="all, delete-orphan", lazy="selectin", back_populates="blast")
 
 

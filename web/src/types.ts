@@ -133,7 +133,7 @@ POST   /api/priority           { target: 'items'|'issues'|'blasts', ids: number[
 POST   /api/undo               { undo: Undo }                  -> { data }
 PATCH  /api/items              { ids, status?, url?, platform?, audience? } -> { data }
 PUT    /api/items/:id/issues   { issues: number[] }           -> { data }     writes content.yml beside the file
-POST   /api/blasts             { name, description?, items?, audience?, project? } -> { data, id }
+POST   /api/blasts             { name, description?, items?, audience?, project?, post_priority? } -> { data, id }   post_priority: of all its posts
 PATCH  /api/blasts/:id         { name?, description?, audience?, project? } -> { data }     project '': that of its posts
 POST   /api/blasts/:id/move    { to, seen: number[] }         -> { data, message, undo }   its new place in the manual order. `seen`: the ids in the order on screen. 409 when that's no longer the order
 PUT    /api/blasts/:id/items   { items: number[] }            -> { data }     the whole list, in order

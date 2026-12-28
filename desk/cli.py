@@ -71,6 +71,7 @@ def main() -> None:
     c.add_argument("--description", default="")
     c.add_argument("--audience", choices=AUDIENCES, help="who it's for: people who use the app, or developers and employers")
     c.add_argument("--project", help="only when it isn't the project of its posts, such as Multiple")
+    c.add_argument("--priority", type=int, choices=range(1, 7), help="post priority of all its posts, 1 very high to 6 low")
     sub.add_parser("init", help="set up: desk init <your content folder>")
     sub.add_parser("demo", help="try the app on example content")
     sub.add_parser("agents", help="put an AGENTS.md in every content folder that has none")
@@ -145,8 +146,10 @@ def main() -> None:
                     if b:
                         A.set_blast_items(s, b, ids)
                         b.description, b.audience, b.project = a.description or b.description, a.audience or b.audience, a.project or b.project
+                        if a.priority:
+                            A.set_priority(s, "blasts", [b.id], "post", a.priority)
                     else:
-                        b = A.add_blast(s, a.name, a.description, ids, a.audience, a.project)
+                        b = A.add_blast(s, a.name, a.description, ids, a.audience, a.project, a.priority)
                     print(f"{b.name}: {A.count(len(ids), 'post')}")
                 planning.save(s)
         sys.exit(code)
