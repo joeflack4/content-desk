@@ -1,4 +1,5 @@
-import { useState, type MutableRefObject } from 'react';
+import type { MutableRefObject } from 'react';
+import { useKept } from '../kept';
 import { platformName } from '../logic/fields';
 import { paginate } from '../logic/paging';
 import { itemHaystacks, makeHaystack, matchTerms, parseQuery } from '../logic/search';
@@ -39,10 +40,10 @@ interface Props {
 }
 
 export function Unlinked({ data, query, actions, openId, openItem, close, keys }: Props) {
-  const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [focus, setFocus] = useState<number | null>(null);
-  const [page, setPage] = useState(1);
-  const [size, setSize] = useState(50);
+  const [selected, setSelected] = useKept('unlinked.selected', () => new Set<number>());
+  const [focus, setFocus] = useKept<number | null>('unlinked.focus', () => null);
+  const [page, setPage] = useKept('unlinked.page', () => 1);
+  const [size, setSize] = useKept('unlinked.size', () => 50);
   const { coverage } = data;
   const terms = parseQuery(query);
   const hay = itemHaystacks(data);
@@ -55,7 +56,7 @@ export function Unlinked({ data, query, actions, openId, openItem, close, keys }
   const linked = settled.filter((x) => x.issue);
   const keyOf = (id: number): [SettledKind, string] => ['post', byId.get(id)!.key];
   const hide = (entries: [SettledKind, string][]) => void actions.settle({ entries, how: 'hide' });
-  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const [closed, setClosed] = useKept('unlinked.closed', () => new Set<string>());
   const folders = [...new Set(files.map((f) => f.folder))].sort();
   const paged = paginate(items, page, size);
   const chosen = [...selected].filter((id) => coverage.unlinked_items.includes(id));

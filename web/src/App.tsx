@@ -23,6 +23,7 @@ const TAB_NAMES: Record<Tab, string> = { content: 'Content', issues: 'Issues', b
 /** `cards`: Blasts as panels instead of the table. */
 interface Route { tab: Tab; cards: boolean; id: number | null; full: boolean; chat: boolean }
 const CARDS = 'blasts-panel';
+const SCROLLS = '.page, .table-scroll';      // the part of a tab that scrolls
 
 function parseRoute(hash: string): Route {
   const [tab, id, full, side] = hash.replace(/^#\/?/, '').split('/');
@@ -49,6 +50,13 @@ export function App({ api }: { api: Api }) {
   const search = useRef<HTMLInputElement>(null);
   const routeRef = useRef(route);
   routeRef.current = route;
+  // Each tab comes back as you left it: the open panel, and how far you had scrolled.
+  const last = useRef<Partial<Record<Tab, Route>>>({});
+  last.current[route.tab] = route;
+  const view = useRef<HTMLDivElement>(null);
+  const scrolled = useRef<Partial<Record<Tab, number>>>({});
+  const loaded = !!data;
+  useEffect(() => { view.current?.querySelector(SCROLLS)?.scrollTo({ top: scrolled.current[route.tab] ?? 0 }); }, [route.tab, route.full, loaded]);
 
   const setContent = useCallback((c: (s: ListState) => ListState) => setLists((l) => ({ ...l, content: c(l.content) })), []);
   const setIssues = useCallback((c: (s: ListState) => ListState) => setLists((l) => ({ ...l, issues: c(l.issues) })), []);
@@ -158,7 +166,7 @@ export function App({ api }: { api: Api }) {
       <header className="topbar">
         <nav aria-label="Screens">
           {TABS.map((t) => (
-            <a key={t} href={`#/${t}`} aria-current={tab === t ? 'page' : undefined}>
+            <a key={t} href={toHash(last.current[t] ?? parseRoute(`#/${t}`))} aria-current={tab === t ? 'page' : undefined}>
               {TAB_NAMES[t]}{t === 'unlinked' && badge > 0 && <span className="badge" aria-label={`${badge} not linked`}>{badge}</span>}
             </a>
           ))}
@@ -182,7 +190,7 @@ export function App({ api }: { api: Api }) {
       </header>
 
       <main>
-        <div className="view" hidden={isFull}>
+        <div className="view" hidden={isFull} ref={view} onScrollCapture={(e) => { const el = e.target as HTMLElement; if (!isFull && el.matches(SCROLLS)) scrolled.current[tab] = el.scrollTop; }}>
           {tab === 'content' && <Content {...list} state={lists.content} setState={setContent} />}
           {tab === 'issues' && <Issues {...list} state={lists.issues} setState={setIssues} />}
           {tab === 'blasts' && <Blasts {...page} api={api} unsaved={{ is: unsaved, save: async () => !guard.current || guard.current.save() }} moving={store.moving} cards={route.cards} setCards={(cards) => go({ cards })} />}

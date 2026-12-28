@@ -91,6 +91,13 @@ export function useStore(api: Api) {
         const { ids, ...rest } = patch;
         return { ...d, items: d.items.map((i) => (ids.includes(i.id) ? { ...i, ...rest } : i)) };
       })),
+      /** Done is the status Posted. Not done: ready to be posted. */
+      markDone: (ids: number[], done: boolean) => {
+        const status = done ? 'posted' as const : 'ready' as const;
+        const what = ids.length === 1 ? '1 post' : `${ids.length} posts`;
+        return mutate(() => api.patchItems({ ids, status }), (d) => ({ ...d, items: d.items.map((i) => (ids.includes(i.id) ? { ...i, status } : i)) }))
+          .then((r) => { toast({ message: done ? `Marked done: ${what}` : `Not done any more: ${what}`, undo: r.undo ?? undefined }); return true; }, () => false);
+      },
       deleteItem: (id: number) => quiet(mutate(() => api.deleteItem(id))),
       setItemIssues: (id: number, issues: number[]) => quiet(mutate(() => api.setItemIssues(id, issues),
         (d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, issues } : i)) }))),

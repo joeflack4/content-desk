@@ -306,8 +306,9 @@ export function createMockApi(): Api {
     },
     undo: async (undo) => { data = undo as Data; return reply({}); },
     patchItems: async ({ ids, ...patch }) => {
+      const before = data;
       setItems(ids, () => patch as Partial<Item>);
-      return reply({});
+      return reply({ undo: patch.status ? before : null });
     },
     setItemIssues: async (id, numbers) => {
       setItems([id], () => {

@@ -87,3 +87,9 @@ export function makePredicate<T>(filters: Filters, list: FieldDef<T>[]): (row: T
 
 export const countRules = (node: Node): number =>
   node.type === 'rule' ? 1 : node.children.reduce((n, c) => n + countRules(c), 0);
+
+/** Whether a filter that's filled in is about this field. */
+export function usesField(filters: Filters, field: string): boolean {
+  const inside = (n: Node): boolean => (n.type === 'group' ? n.children.some(inside) : n.field === field && (!needsValue(n.op) || n.values.some((v) => v !== '')));
+  return !!filters.quick[field]?.length || inside(filters.advanced);
+}

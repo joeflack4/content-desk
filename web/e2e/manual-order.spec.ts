@@ -29,7 +29,14 @@ async function drag(page: Page, name: string, onto: string, where: 'top' | 'bott
   if (letGo) await page.mouse.up();
 }
 
-test.beforeAll(async ({ request }) => { expect((await request.post('/api/sync', { headers: json, data: {} })).ok()).toBe(true); });
+test.beforeAll(async ({ request }) => { expect((await request.post('/api/sync', { headers: json, data: {} })).ok()).toBe(true); 
+  await closedPaths(request, 'ready');      // all of it is posted in the demo, and then it's out of sight and always last
+});
+test.afterAll(async ({ request }) => { await closedPaths(request, 'posted'); });
+const closedPaths = async (r: APIRequestContext, status: string) => {
+  const d = await (await r.get('/api/data')).json() as Data;
+  expect((await r.patch('/api/items', { headers: json, data: { ids: d.items.filter((i) => i.folder === 'posts/closed-paths').map((i) => i.id), status } })).ok()).toBe(true);
+};
 
 test.beforeEach(async ({ page, request }) => {
   for (const b of await order(request)) if (!FIRST.includes(b.name)) await request.delete(`/api/blasts/${b.id}`);

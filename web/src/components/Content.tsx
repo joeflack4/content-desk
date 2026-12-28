@@ -1,5 +1,5 @@
 import { useMemo, type MutableRefObject, type ReactNode } from 'react';
-import { cap, GROUP_NAMES, issueName, itemFields, PLATFORM_NAMES, platformName, STATUSES, WRITTEN } from '../logic/fields';
+import { cap, GROUP_NAMES, isDone, issueName, itemFields, PLATFORM_NAMES, platformName, STATUSES, WRITTEN } from '../logic/fields';
 import { itemHaystacks } from '../logic/search';
 import type { Actions } from '../store';
 import type { Data, Item, Label, Platform, Status } from '../types';
@@ -106,7 +106,8 @@ export function Content(p: Props) {
       groups={['blast', 'platform', 'status', 'audience', 'post_priority', 'creation_priority', 'project', 'issue', 'labels', 'kind', 'effort', 'month']}
       defaultSort={[{ field: 'post_priority', dir: 'asc' }, { field: 'title', dir: 'asc' }]}
       state={p.state} setState={p.setState} openId={p.openId} open={p.open} close={p.close} keys={p.keys}
-      bulk={(ids) => <ItemBulk ids={ids} data={data} actions={actions} />} />
+      done={isDone}
+      bulk={(ids, clear) => <ItemBulk ids={ids} clear={clear} data={data} actions={actions} />} />
   );
 }
 
@@ -129,9 +130,10 @@ export async function linkToIssue(ids: number[], issue: number, data: Data, acti
   }
 }
 
-function ItemBulk({ ids, data, actions }: { ids: number[]; data: Data; actions: Actions }) {
+function ItemBulk({ ids, clear, data, actions }: { ids: number[]; clear: () => void; data: Data; actions: Actions }) {
   return (
     <>
+      <button type="button" className="btn" data-tip="They're out. Sets their status to Posted, and takes them out of the lists" onClick={() => { void actions.markDone(ids, true); clear(); }}>Mark Done</button>
       <PriorityButtons ids={ids} target="items" actions={actions} />
       <Popover label={<>Status<Icon name="down" /></>}>
         {(close) => (

@@ -272,11 +272,11 @@ def undo(b: Undo):
 def patch_items(b: ItemChange):
     def work(s):
         given = b.model_dump(exclude_unset=True, exclude={"ids", "platform"})
-        if given:
-            A.update_items(s, b.ids, given)
+        undo = A.update_items(s, b.ids, given) if given else {}
         if b.platform:
             for i in A.pick(s, Item, b.ids):
                 A.set_platform(s, i, b.platform)
+        return {"undo": undo or None}
     return change(work)
 
 
