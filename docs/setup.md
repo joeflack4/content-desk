@@ -47,7 +47,9 @@ script_folders: [scripts]
 not_content: [docs/*, tools/*]
 ```
 
-A file that no rule covers shows up under Unlinked, so nothing goes missing.
+A file that no rule covers shows up under Unlinked, so nothing goes missing:
+
+![A post without an issue, and a file that belongs to no post](images/unlinked.png)
 
 ## What counts as a post
 
@@ -79,6 +81,10 @@ items:                        # only for what differs from the folder
 `not_a_post: A bug report` says that the folder holds no posts.
 
 ## Labels on GitHub
+
+Labels are how the app sorts and filters your ideas:
+
+![Ideas without content, most urgent first](images/issues.png)
 
 - `priority:` and `post-priority:` with `very-high`, `high`, `mid-high`, `mid`, `mid-low` or `low`. The app makes the `post-priority` ones. Make the `priority` ones yourself if you want to set creation priorities.
 - `effort:low`, `effort:mid`, `effort:high` show up as the issue's effort.

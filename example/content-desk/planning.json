@@ -1,15 +1,42 @@
 {
  "about": "Decisions made in Content Desk. Post priority: 1 very high to 6 low. The app writes this file.",
  "items": {
-  "posts/offline-maps-video/script.md": {"post_priority": 2, "post_priority_from": "you", "status": "ready"},
-  "posts/offline-maps/blog-post.md": {"post_priority": 1, "post_priority_from": "you"},
-  "posts/offline-maps/social-posts.md#LinkedIn@linkedin": {"post_priority": 2, "post_priority_from": "you"},
+  "posts/battery-on-long-walks/article.md": {"post_priority": 5, "post_priority_from": "you"},
+  "posts/closed-paths/social-posts.md#Bluesky@bluesky": {"post_priority": 3, "post_priority_from": "you", "status": "posted", "url": "https://example.com/closed-paths-bluesky", "posted_at": "2026-12-09T15:00:00Z"},
+  "posts/closed-paths/social-posts.md#LinkedIn@linkedin": {"post_priority": 3, "post_priority_from": "you", "status": "posted", "url": "https://example.com/closed-paths-linkedin", "posted_at": "2026-12-07T15:00:00Z"},
+  "posts/closed-paths/social-posts.md#X@x": {"post_priority": 3, "post_priority_from": "you", "status": "posted", "url": "https://example.com/closed-paths-x", "posted_at": "2026-12-08T15:00:00Z"},
+  "posts/cook-what-you-have-short": {"post_priority": 2, "post_priority_from": "you", "status": "unlisted", "url": "https://example.com/four-ticks"},
+  "posts/cook-what-you-have/blog-post.md": {"post_priority": 3, "post_priority_from": "you"},
+  "posts/cook-what-you-have/social-posts.md#Bluesky@bluesky": {"post_priority": 3, "post_priority_from": "you"},
+  "posts/cook-what-you-have/social-posts.md#LinkedIn@linkedin": {"post_priority": 3, "post_priority_from": "you"},
+  "posts/cook-what-you-have/social-posts.md#X@x": {"post_priority": 3, "post_priority_from": "you"},
+  "posts/forgiving-search/blog-post.md": {"post_priority": 2, "post_priority_from": "you", "status": "posted", "url": "https://example.com/forgiving-search", "posted_at": "2026-12-14T15:00:00Z"},
+  "posts/forgiving-search/social-posts.md#Bluesky@bluesky": {"post_priority": 2, "post_priority_from": "you", "status": "ready"},
+  "posts/forgiving-search/social-posts.md#LinkedIn@linkedin": {"post_priority": 2, "post_priority_from": "you", "status": "ready"},
+  "posts/forgiving-search/social-posts.md#X@x": {"post_priority": 2, "post_priority_from": "you", "status": "ready"},
+  "posts/larger-text/social-posts.md#Bluesky@bluesky": {"post_priority": 2, "post_priority_from": "you"},
+  "posts/larger-text/social-posts.md#LinkedIn@linkedin": {"post_priority": 2, "post_priority_from": "you"},
+  "posts/larger-text/social-posts.md#X@x": {"post_priority": 3, "post_priority_from": "you"},
+  "posts/march-devlog/script.md": {"post_priority": 4, "post_priority_from": "you"},
+  "posts/offline-maps-video/script.md": {"post_priority": 1, "post_priority_from": "blast", "status": "ready"},
+  "posts/offline-maps/blog-post.md": {"post_priority": 1, "post_priority_from": "blast"},
+  "posts/offline-maps/social-posts.md#LinkedIn@linkedin": {"post_priority": 1, "post_priority_from": "blast"},
+  "posts/offline-maps/social-posts.md#X / Bluesky@bluesky": {"post_priority": 1, "post_priority_from": "blast"},
+  "posts/offline-maps/social-posts.md#X / Bluesky@x": {"post_priority": 1, "post_priority_from": "blast"},
+  "posts/quiet-lamp/social-posts.md#LinkedIn@linkedin": {"post_priority": 4, "post_priority_from": "you"},
+  "posts/quiet-lamp/social-posts.md#X@x": {"post_priority": 3, "post_priority_from": "you", "status": "ready"},
+  "posts/watering-reminders/social-posts.md#Bluesky@bluesky": {"post_priority": 4, "post_priority_from": "you", "status": "ready"},
+  "posts/watering-reminders/social-posts.md#LinkedIn@linkedin": {"post_priority": 4, "post_priority_from": "you", "status": "ready"},
   "posts/watering-reminders/social-posts.md#X@x": {"post_priority": 4, "post_priority_from": "you", "status": "ready"}
  },
  "ideas": {},
  "blasts": [
+  {"slug": "cook-what-you-have", "name": "Cook what you have", "description": "For people who use Recipe Box already. The Short goes first.", "items": ["posts/cook-what-you-have-short", "posts/cook-what-you-have/blog-post.md", "posts/cook-what-you-have/social-posts.md#LinkedIn@linkedin", "posts/cook-what-you-have/social-posts.md#X@x", "posts/cook-what-you-have/social-posts.md#Bluesky@bluesky", "posts/march-devlog/script.md"]},
+  {"slug": "closed-paths", "name": "Closed paths", "description": "", "items": ["posts/closed-paths/social-posts.md#LinkedIn@linkedin", "posts/closed-paths/social-posts.md#X@x", "posts/closed-paths/social-posts.md#Bluesky@bluesky"]},
+  {"slug": "forgiving-search", "name": "Search that forgives typos", "description": "For developers. The article is out.", "items": ["posts/forgiving-search/blog-post.md", "posts/forgiving-search/social-posts.md#LinkedIn@linkedin", "posts/forgiving-search/social-posts.md#X@x", "posts/forgiving-search/social-posts.md#Bluesky@bluesky", "posts/march-devlog/script.md"]},
+  {"slug": "larger-text", "name": "Larger text", "description": "One story from all three apps.", "items": ["posts/larger-text/social-posts.md#LinkedIn@linkedin", "posts/larger-text/social-posts.md#X@x", "posts/larger-text/social-posts.md#Bluesky@bluesky"]},
   {"slug": "offline-maps", "name": "Offline maps", "description": "Article first, then the short posts that point to it.", "items": ["posts/offline-maps/blog-post.md", "posts/offline-maps/social-posts.md#LinkedIn@linkedin", "posts/offline-maps/social-posts.md#X / Bluesky@x", "posts/offline-maps/social-posts.md#X / Bluesky@bluesky", "posts/offline-maps-video/script.md"]},
-  {"slug": "watering-reminders", "name": "Watering reminders", "description": "", "items": ["posts/watering-reminders/social-posts.md#X@x", "posts/watering-reminders/social-posts.md#Bluesky@bluesky"]}
+  {"slug": "watering-reminders", "name": "Watering reminders", "description": "", "items": ["posts/watering-reminders/social-posts.md#LinkedIn@linkedin", "posts/watering-reminders/social-posts.md#X@x", "posts/watering-reminders/social-posts.md#Bluesky@bluesky"]}
  ],
  "links": []
 }

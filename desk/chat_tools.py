@@ -12,7 +12,7 @@ import subprocess
 from . import actions as A
 from . import db, versions
 from .models import Issue, Item
-from .vocab import GITHUB, offline
+from .vocab import EXAMPLE, GITHUB, offline
 
 OWNER = GITHUB.split("/")[0]
 WORD, NUMBER = {"type": "string"}, {"type": "integer"}
@@ -36,7 +36,7 @@ LIST = [
 
 
 def gh(*args: str) -> str:
-    if offline():
+    if offline() or EXAMPLE:
         raise A.Problem("GitHub isn't set up, or is switched off for this run")
     try:
         r = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=40)
@@ -83,7 +83,7 @@ def run(turn, name: str, a: dict) -> str:
         turn.posts.add(id_)
         return f"Saved as post {id_}"
     if name == "read_issue":
-        if offline() and not a.get("repo"):
+        if (offline() or EXAMPLE) and not a.get("repo"):
             with db.session() as s:
                 n = s.get(Issue, int(a["number"]))
                 return f"#{n.number} {n.title} ({n.state})\n\n{n.body}" if n else "There's no such issue"

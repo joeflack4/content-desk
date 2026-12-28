@@ -1,18 +1,20 @@
 """The `desk` command. Setting up and the demo come first, because the rest needs a content folder."""
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from . import settings
 
 
-def git(folder: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True).stdout.strip()
+def git(folder: Path, *args: str, env: dict | None = None) -> str:
+    return subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, env={**os.environ, **(env or {})}).stdout.strip()
 
 
 def init(args: list[str]) -> None:
@@ -27,7 +29,7 @@ def init(args: list[str]) -> None:
     own = folder / settings.FOLDER
     own.mkdir(exist_ok=True)
     remote = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?$", git(folder, "remote", "get-url", "origin"))
-    example = (settings.APP / "example/content-desk/config.yml").read_text()
+    example = (Path(__file__).parent / "guides/new-config.yml").read_text()
     if remote:
         example = example.replace("# github: you/your-content", f"github: {remote[1]}")
     new = not (own / "config.yml").exists()
@@ -54,11 +56,22 @@ def demo() -> None:
     home = settings.home("XDG_DATA_HOME", ".local/share").with_name("content-desk-demo")
     shutil.rmtree(home, ignore_errors=True)
     shutil.copytree(settings.APP / "example", home / "content")
-    git(home / "content", "init", "-q")
-    git(home / "content", "add", "-A")
-    git(home / "content", "-c", "user.name=Demo", "-c", "user.email=demo@example.com", "commit", "-qm", "Example content")
-    os.environ.update(DESK_REPO=str(home / "content"), DESK_DATA=str(home / "data"), DESK_NO_GITHUB="1")
-    print(f"Example content, in {home}. Every start makes a new copy.\nhttp://127.0.0.1:8766  (Ctrl+C stops it)", flush=True)
+    git(home / "content", "init", "-q", "-b", "main")
+    # A commit for each story, some days apart, so that they weren't all changed today.
+    stories = sorted((home / "content/posts").iterdir(), key=lambda p: hashlib.sha256(p.name.encode()).digest())
+    for n, path in enumerate([*stories, "."]):
+        when = f"{int(time.time()) - (len(stories) - n) * 86400 * 5 // 2} +0000"
+        git(home / "content", "add", "-A", "--", str(path))
+        git(home / "content", "-c", "user.name=Demo", "-c", "user.email=demo@example.com", "commit", "-qm", "Example content", env={"GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when})
+    # Something to push to, so that Commit works here too.
+    git(home, "clone", "-q", "--bare", str(home / "content"), str(home / "pushed.git"))
+    git(home / "content", "remote", "add", "origin", str(home / "pushed.git"))
+    git(home / "content", "push", "-q", "-u", "origin", "main")
+    git(home / "content", "config", "user.name", "Demo")
+    git(home / "content", "config", "user.email", "demo@example.com")
+    os.environ.pop("DESK_NO_GITHUB", None)
+    os.environ.update(DESK_REPO=str(home / "content"), DESK_DATA=str(home / "data"), DESK_ISSUES=str(settings.APP / "example/issues.json"))
+    print(f"Example content, in {home}. Every start makes a new copy.\nCtrl+C stops it", flush=True)
 
 
 def main() -> None:
@@ -67,6 +80,8 @@ def main() -> None:
         return init(args[1:])
     if args[:1] == ["demo"]:
         demo()
+        port = args[args.index("--port") + 1] if "--port" in args[:-1] else "8766"
+        print(f"http://127.0.0.1:{port}", flush=True)
         sys.argv[1:] = ["serve", "--port", "8766", *args[1:]]
     from .cli import main as run
     run()

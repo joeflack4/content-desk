@@ -33,6 +33,9 @@ LINK_KINDS = ["derived_from", "promotes", "same_text", "version_of"]
 GROUP_OF = {"article": "written", "post": "written", "thread": "written", "video": "video", "short": "video", "clip": "clip"}
 
 
+EXAMPLE = os.environ.get("DESK_ISSUES")     # the demo: a file that stands in for GitHub
+
+
 def offline() -> bool:
     return not GITHUB or bool(os.environ.get("DESK_NO_GITHUB"))
 

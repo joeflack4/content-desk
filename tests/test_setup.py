@@ -1,6 +1,7 @@
 """Setting up: `desk init`, the demo's content, and the limits of the settings file."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -51,18 +52,31 @@ def test_without_setup_it_says_what_to_do(tmp_path):
     assert r.returncode == 1 and "desk init" in r.stderr and "Traceback" not in r.stderr
 
 
-def test_the_example_is_read_as_posts(tmp_path):
-    import shutil
+def test_the_demo_shows_every_feature_and_never_asks_github(tmp_path):
+    """The example content is what screenshots and videos are made from, so it has to stay whole."""
     f = tmp_path / "content"
     shutil.copytree(settings.APP / "example", f)
     subprocess.run(["git", "init", "-q", str(f)], check=True)
-    r = desk(tmp_path, "list", DESK_REPO=str(f), DESK_NO_GITHUB="1")
-    assert r.returncode == 0
-    r = desk(tmp_path, "sync", DESK_REPO=str(f), DESK_NO_GITHUB="1")
-    assert "6 written posts, 1 videos, 0 clips, 2 blasts" in r.stdout and "belong to no post: 0" in r.stdout, r.stdout + r.stderr
-    known = json.loads((f / "content-desk/planning.json").read_text())
-    listed = desk(tmp_path, "list", DESK_REPO=str(f)).stdout
-    assert all(k in listed for k in [*known["items"], *(k for b in known["blasts"] for k in b["items"])])
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin/gh").write_text('#!/bin/sh\ntouch "$HOME/asked"\nexit 1\n')
+    (tmp_path / "bin/gh").chmod(0o755)
+    env = {"DESK_REPO": str(f), "DESK_ISSUES": str(f / "issues.json"), "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"}
+    r = desk(tmp_path, "sync", "--push", **env)
+    assert r.returncode == 0, r.stderr
+    look = "import json; from desk import db, actions\nwith db.session() as s: print(json.dumps(actions.data(s), default=str))"
+    rest = {k: v for k, v in os.environ.items() if not k.startswith("DESK_")}
+    r = subprocess.run([sys.executable, "-c", look], cwd=settings.APP, capture_output=True, text=True, env={**rest, "DESK_DATA": str(tmp_path / ".local/share/content-desk"), **env})
+    d = json.loads(r.stdout)
+    assert not (tmp_path / "asked").exists() and d["github"]["error"] is None and d["github"]["waiting"] == 0
+    items, keys = d["items"], {i["key"] for i in d["items"]}
+    known = json.loads((settings.APP / "example/content-desk/planning.json").read_text())
+    assert {*known["items"], *(k for b in known["blasts"] for k in b["items"])} <= keys        # nothing points at a post that isn't there
+    assert {i["platform"] for i in items} == {"medium", "linkedin", "x", "bluesky", "youtube", "none"}
+    assert {i["status"] for i in items} >= {"draft", "ready", "unlisted", "posted"} and {i["kind"] for i in items} >= {"article", "post", "thread", "video", "short"}
+    assert any(i["gaps"] for i in items) and sum(i["over_limit"] for i in items) == 1 and any(len(i["blasts"]) == 2 for i in items)
+    c = d["coverage"]
+    assert c["unlinked_items"] and c["unclaimed_files"] and c["ideas_without_content"] and not c["unknown_issues"]
+    assert {x["group"] for x in d["labels"]} >= {"project", "format", "type", "topic"}
 
 
 def test_a_wrong_setting_is_named(gh):

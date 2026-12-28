@@ -4,7 +4,7 @@ See every content idea and every post in one place, and decide what to post, in 
 
 It runs on your computer only. Your texts stay in your own files, and your ideas in your own GitHub issues.
 
-![Your posts, most urgent first](docs/images/content.png)
+![Blasts, most urgent first, with one opened](docs/images/blasts.png)
 
 - **One table** of all posts, with search, filters, and hotkeys for priorities
 - **Blasts:** posts that go out together, such as an article, a LinkedIn post and a video about one feature
@@ -22,7 +22,7 @@ cd content-desk
 ./run.sh demo
 ```
 
-That opens http://127.0.0.1:8766 with a few example posts. It's a copy, so change what you like. The first start takes about a minute.
+That opens http://127.0.0.1:8766 with the content of a made-up company: 28 posts, 6 blasts and 21 ideas. All pictures on this page show it. It's a copy that never talks to GitHub, so change what you like. The first start takes about a minute.
 
 ## Set it up for your own content
 
@@ -87,6 +87,10 @@ All settings, and what to do when something doesn't work: **[docs/setup.md](docs
 | Issues | Every idea, with or without content |
 | Unlinked | Posts without an issue, and files that belong to no post |
 
+### All posts, and priorities
+
+![Tick posts, press 5, then search](docs/images/priorities.gif)
+
 Tick rows, then press a key:
 
 | Key | Does |
@@ -99,6 +103,10 @@ Tick rows, then press a key:
 
 Search and filters always cover all rows, not just the page you see. Priority changes go to GitHub about five seconds after the last key press.
 
+### One post
+
+![An article with its gaps, its text and a preview](docs/images/post.png)
+
 **One text for each platform.** An open post has a tab for each. A tab opens that platform's own text, or an empty one to write. If two platforms still share one, the first change gives each its own, unless you tick "Change Bluesky too".
 
 **Unaffiliated** means that the file doesn't say which platform a text is for. Move it to one, or delete it. Deleted texts are copied to `~/.local/share/content-desk/trash/` first.
@@ -107,7 +115,7 @@ Search and filters always cover all rows, not just the page you see. Priority ch
 
 ### Chat
 
-![The chat](docs/images/chat.png)
+![Ask for a shorter text, and see what changed](docs/images/chat.gif)
 
 Click **Chat** in an open post. It's about the post's blast, or about its folder if it's in none.
 
@@ -144,6 +152,6 @@ cd web && npm run dev                       # with "./run.sh --no-open" running
 uv run alembic revision --autogenerate -m "what changed"   # after a change to desk/models.py
 ```
 
-`http://127.0.0.1:8765/?mock` shows the interface with made-up data. `DESK_REPO` and `DESK_DATA` use another content folder and database, and `DESK_NO_GITHUB=1` keeps everything on this computer.
+`./run.sh demo` runs everything on the content in [example/](example/README.md). `http://127.0.0.1:8765/?mock` shows only the interface, with 260 random posts. `tools/pictures.mjs` makes the pictures and clips again after a change that shows. `DESK_REPO` and `DESK_DATA` use another content folder and database, and `DESK_NO_GITHUB=1` keeps everything on this computer.
 
 **Before each push**, the hook reads what would become public, and refuses email addresses, paths with user names, keys and databases. Put names that must stay private in `~/.config/content-desk/private-words.txt`, one on each line.

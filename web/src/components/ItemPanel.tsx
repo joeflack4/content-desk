@@ -3,7 +3,7 @@ import { ApiError, type Api } from '../api';
 import { onDisk } from '../logic/chat';
 import { counts, splitThread } from '../logic/count';
 import { cap, LEVEL_NAMES, PLATFORM_NAMES, STATUSES, WRITTEN } from '../logic/fields';
-import { toHtml } from '../markdown';
+import { toHtml, toPreview } from '../markdown';
 import type { Store } from '../store';
 import type { Data, Item, ItemText, Label, LinkKind, Platform, Status } from '../types';
 import { issueOptions } from './Content';
@@ -138,7 +138,7 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
   const limit = platform?.limit ?? null;
   const c = counts(body, item.platform, item.kind, limit);
   const plain = PLAIN.includes(item.platform);
-  const html = useMemo(() => (plain || mode === 'edit' ? '' : toHtml(body)), [plain, mode, body]);
+  const html = useMemo(() => (plain || mode === 'edit' ? '' : toPreview(body, item.path.split('/').slice(0, -1).join('/'))), [plain, mode, body, item.path]);
   const written = item.group === 'written';
   const others = (saved?.shared_with ?? []).map((id) => PLATFORM_NAMES[data.items.find((i) => i.id === id)?.platform ?? 'none']).join(' and ');
 
