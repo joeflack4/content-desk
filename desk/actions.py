@@ -8,7 +8,7 @@ from pathlib import Path
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from . import db, github, order, scan
+from . import db, github, order, scan, unlinked
 from . import text as T
 from .models import Blast, BlastItem, File, Issue, Item, ItemIssue, ItemLink, Label, LabelChange
 from .vocab import AUDIENCES, GITHUB, GROUP_OF, LEVEL_NAMES, LEVELS, LINK_KINDS, PLATFORM, PLATFORMS, PREFIX, REPO, SET, STATUSES, level_from
@@ -69,6 +69,8 @@ def data(s: Session) -> dict:
             links[l.from_id].append({"item": l.to_id, "kind": l.kind, "out": True})
             links[l.to_id].append({"item": l.from_id, "kind": l.kind, "out": False})
     holds = by_issue(items)
+    cover = unlinked.coverage(s, items, bool(GITHUB))
+    linked_files = cover.pop("linked")
     rows = []
     for i in items:
         numbers = [x.issue_number for x in i.issues]
@@ -83,15 +85,13 @@ def data(s: Session) -> dict:
     out_issues = [{
         "number": n, "title": i.title, "state": i.state, "url": i.url, "body": i.body, "labels": plain(i), "creation_priority": i.creation_priority,
         "post_priority": wanted_post(n, i, holds[n]), "effort": i.effort, "project": project(i), "setup": any(x.name == "setup" for x in i.labels),
-        "items": [x.id for x in holds[n]], "created_at": i.created_at, "updated_at": i.updated_at} for n, i in issues.items() if not any(x.name == SET.hide_label for x in i.labels)]
+        "items": [x.id for x in holds[n]], "files": linked_files.get(n, []), "created_at": i.created_at, "updated_at": i.updated_at} for n, i in issues.items() if not any(x.name == SET.hide_label for x in i.labels)]
     return {
         "items": rows, "issues": out_issues,
         "labels": [{"name": x.name, "color": x.color, "description": x.description, "group": group[x.name]} for x in labels if x.name != SET.hide_label and not x.name.startswith(("priority:", "effort:", PREFIX["post"]))],
         "blasts": [{"id": b.id, "number": b.number, "slug": b.slug, "name": b.name, "description": b.description, "audience": b.audience, "project": b.project, "manual": b.manual, "items": [x.item_id for x in b.items if x.item_id in ids]} for b in s.scalars(select(Blast).order_by(Blast.name))],
         "coverage": {
-            "unlinked_items": [i.id for i in items if not i.issues] if GITHUB else [],
-            "unclaimed_files": [{"path": f.path, "folder": f.folder or str(Path(f.path).parent), "size": f.size} for f in s.scalars(select(File).where(~File.claimed).order_by(File.path))],
-            "unknown_issues": [{"key": i.key, "issue": x.issue_number} for i in items for x in i.issues if x.issue_number not in issues] if issues else [],
+            **cover,
             "ideas_without_content": [x["number"] for x in out_issues if x["state"] == "open" and not x["setup"] and not x["items"]],
             "files": s.scalar(select(func.count()).select_from(File))},
         "github": {"waiting": s.scalar(select(func.count(func.distinct(LabelChange.issue_number)))), "error": db.get(s, "github_error") or None, "last_sync": db.get(s, "last_sync") or None, "last_push": db.get(s, "last_push") or None, "backup_error": db.get(s, "backup_error") or None},
@@ -216,6 +216,8 @@ def move_blast(s: Session, b: Blast, to: int, seen: list[int]) -> tuple[str, dic
 def undo(s: Session, u: dict) -> None:
     if u.get("moved") and (b := s.get(Blast, u["moved"][0])):
         order.move(s, b, u["moved"][1])
+    for row in u.get("settled", []):
+        unlinked.put(s, *row)
     items = []
     for id_, level, source in u.get("items", []):
         if i := s.get(Item, id_):
@@ -316,6 +318,8 @@ def link_issues(s: Session, i: Item, numbers: list[int]) -> None:
     order = {k: m[k] for k in ("issues", "items") if m.get(k)}
     scan.write_manifest(i.folder, {**order, **{k: v for k, v in m.items() if k not in ("issues", "items")}})
     relink(s, i, numbers)
+    if numbers:
+        unlinked.put(s, "post", i.key, False, None)     # it isn't hidden any more if it loses its issue again
     seed(s)
     queue_post_labels(s, before | set(numbers))
 

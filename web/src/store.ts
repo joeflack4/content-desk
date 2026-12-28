@@ -114,6 +114,7 @@ export function useStore(api: Api) {
         }
       },
       deleteBlast: (id: number) => quiet(mutate(() => api.deleteBlast(id), (d) => ({ ...d, blasts: d.blasts.filter((b) => b.id !== id) }))),
+      settle: (change: Parameters<Api['settle']>[0]) => mutate(() => api.settle(change)).then((r) => toast({ message: r.message, undo: r.undo }), () => undefined),
       addLink: (link: Parameters<Api['addLink']>[0]) => quiet(mutate(() => api.addLink(link))),
       removeLink: (link: Parameters<Api['removeLink']>[0]) => quiet(mutate(() => api.removeLink(link))),
       sync: (force: boolean) => mutate(() => api.sync(force)).then((r) => toast({ message: r.message }), () => undefined),

@@ -257,7 +257,7 @@ td .grip:hover { color: var(--text); background: var(--hover); }
 .menu.place { flex-direction: row; align-items: center; gap: 8px; padding: 4px; }
 .menu.place input { width: 62px; }
 .all { padding: 4px; color: var(--muted); }
-.files li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 4px 3px 20px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.files li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 3px 4px 3px 20px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .empty { text-align: center; padding: 40px 16px; color: var(--muted); }
 .empty.calm { padding-top: 18vh; }
 .empty h2 { color: var(--text); font-size: 17px; }
@@ -347,3 +347,8 @@ kbd { font: 12px ui-monospace, Menlo, monospace; border: 1px solid var(--line-st
 @media (max-width: 760px) {
   .panel.full.chatting .panel-body { grid-template-columns: minmax(0, 1fr); }
 }
+.unlinked .btn { min-height: 24px; padding-block: 1px; }
+.folder { border-top: 1px solid var(--line); padding: 3px 0; }
+.folder .opener { flex: 1; min-width: 0; font-weight: 500; }
+.settled { margin-bottom: 12px; }
+.settled summary { cursor: pointer; font-weight: 600; padding: 4px 0; }

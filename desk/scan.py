@@ -51,6 +51,8 @@ class Config(Settings):
 
     def folder_of(self, path: str) -> str | None:
         """The piece of work a file belongs to. None: not content. '': nobody knows."""
+        if any(part.startswith(".") for part in path.split("/")):       # .claude, .agents, .github: tools, never content
+            return None
         if matches(path, [*self.not_content, f"{FOLDER}/*", "*/AGENTS.md", "*/CLAUDE.md"]):
             return None
         if str(Path(path).parent) in self.not_content_here:

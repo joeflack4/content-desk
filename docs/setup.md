@@ -80,6 +80,8 @@ items:                        # only for what differs from the folder
 
 `not_a_post: A bug report` says that the folder holds no posts.
 
+Files that belong to no post are listed under **Unlinked**. There you can link a file or a folder to an issue, or hide it. Hiding or linking a folder also counts for files that come later. That's kept in `planning.json`. Files and folders whose name starts with a dot, such as `.claude`, are never read.
+
 ## Labels on GitHub
 
 Labels are how the app sorts and filters your ideas:

@@ -36,6 +36,8 @@ def report(s, full: bool) -> int:
     print(f"  Posts without an issue: {len(c['unlinked_items'])}" + show([key[i]["key"] for i in c["unlinked_items"]]))
     print(f"  Files that belong to no post: {len(c['unclaimed_files'])} of {c['files']}" + show([f["path"] for f in c["unclaimed_files"]]))
     print(f"  Links to issues that don't exist: {len(c['unknown_issues'])}" + show([f"{x['key']}: #{x['issue']}" for x in c["unknown_issues"]]))
+    if hidden := sum(x["count"] for x in c["settled"] if not x["issue"]):
+        print(f"  Hidden on the Unlinked page, so not counted: {hidden}")
     print(f"  Open ideas without content: {len(c['ideas_without_content'])}")
     print(f"  Label changes waiting for GitHub: {d['github']['waiting']}" + (f" ({d['github']['error']})" if d["github"]["error"] else ""))
     return len(c["unlinked_items"]) + len(c["unclaimed_files"]) + len(c["unknown_issues"])

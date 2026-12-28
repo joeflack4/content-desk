@@ -127,6 +127,14 @@ class File(Base):
     claimed: Mapped[bool] = mapped_column(default=True)
 
 
+class Settled(Base):
+    """Something on the Unlinked page that you hid, or a file or folder that you linked. See unlinked.py."""
+    __tablename__ = "settled"
+    kind: Mapped[str] = mapped_column(primary_key=True)      # post, file, folder, link
+    key: Mapped[str] = mapped_column(primary_key=True)
+    issue: Mapped[int | None]                                # none: hidden
+
+
 class LabelChange(Base):
     """A label change waiting to go to GitHub."""
     __tablename__ = "label_changes"

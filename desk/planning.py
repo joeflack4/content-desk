@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import db, order
-from .models import Blast, BlastItem, Issue, Item, ItemLink
+from .models import Blast, BlastItem, Issue, Item, ItemLink, Settled
 from .text import digest
 from .settings import FOLDER
 from .vocab import REPO
@@ -74,6 +74,7 @@ def dump(s: Session) -> str:
     in_order = s.scalars(select(Blast.slug).where(Blast.manual.is_not(None)).order_by(Blast.manual))
     key = dict(s.execute(select(Item.id, Item.key)).all())
     links = sorted([key[l.from_id], l.kind, key[l.to_id]] for l in s.scalars(select(ItemLink)))
+    settled = [[x.kind, x.key, *([x.issue] if x.issue else [])] for x in s.scalars(select(Settled).order_by(Settled.kind, Settled.key))]     # with an issue: linked, without: hidden
     line = lambda v: json.dumps(v, ensure_ascii=False)
     block = lambda rows, a, b: a + ("\n" + ",\n".join("  " + r for r in rows) + "\n " if rows else "") + b
     return ("{\n \"about\": \"Decisions made in Content Desk. Post priority: 1 very high to 6 low. The app writes this file.\",\n"
@@ -82,7 +83,8 @@ def dump(s: Session) -> str:
             f' "ideas": {block([f"{line(k)}: {v}" for k, v in issues.items()], "{", "}")},\n'
             f' "manual_order": {block([line(x) for x in in_order], "[", "]")},\n'
             f' "blasts": {block([line(b) for b in blasts], "[", "]")},\n'
-            f' "links": {block([line(x) for x in links], "[", "]")}\n}}\n')
+            f' "links": {block([line(x) for x in links], "[", "]")},\n'
+            f' "unlinked": {block([line(x) for x in settled], "[", "]")}\n}}\n')
 
 
 def save(s: Session) -> None:
@@ -142,6 +144,12 @@ def load(s: Session) -> bool:
     s.flush()
     for a, kind, b in d["links"]:
         s.add(ItemLink(from_id=known[a].id, to_id=known[b].id, kind=kind))
+    if "unlinked" in d:
+        for x in s.scalars(select(Settled)):
+            s.delete(x)
+        s.flush()
+        for kind, key, *issue in {(x[0], x[1]): x for x in d["unlinked"]}.values():
+            s.add(Settled(kind=kind, key=key, issue=issue[0] if issue else None))
     db.put(s, "planning", digest(text))
     s.flush()
     s.expire_all()

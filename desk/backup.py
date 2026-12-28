@@ -42,10 +42,11 @@ def merge(base: dict, ours: dict, theirs: dict) -> dict:
         out = {k: (o if o.get(k) != b.get(k) else t).get(k) for k in [*t, *(k for k in o if k not in t)]}
         return {k: v for k, v in out.items() if v is not None}
     slugs = lambda d: {b["slug"]: b for b in d.get("blasts", [])}
+    settled = lambda d: {(x[0], x[1]): x for x in d.get("unlinked", [])}
     links = lambda d: {tuple(x): x for x in d.get("links", [])}
     top = [d.get("last_id", {}) for d in (ours, theirs)]
     return {"last_id": {k: max(t.get(k, 0) for t in top) for k in ("item", "blast")}, "items": each(*(d.get("items", {}) for d in (base, ours, theirs))), "ideas": each(*(d.get("ideas", {}) for d in (base, ours, theirs))),
-            "manual_order": merge_order(*(d.get("manual_order", []) for d in (base, ours, theirs))), "blasts": list(each(slugs(base), slugs(ours), slugs(theirs)).values()), "links": list(each(links(base), links(ours), links(theirs)).values())}
+            "manual_order": merge_order(*(d.get("manual_order", []) for d in (base, ours, theirs))), "blasts": list(each(slugs(base), slugs(ours), slugs(theirs)).values()), "links": list(each(links(base), links(ours), links(theirs)).values()), "unlinked": list(each(settled(base), settled(ours), settled(theirs)).values())}
 
 
 def merge_order(base: list, ours: list, theirs: list) -> list:
