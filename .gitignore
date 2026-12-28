@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+node_modules/
+web/dist/
+# Your setup and data are kept outside this folder. These are for whoever puts them here anyway.
+/config.yml
+/data/
+*.db*
+.env*
+**/AGENTS.local.md
+**/CLAUDE.local.md

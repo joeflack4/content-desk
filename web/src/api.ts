@@ -1,0 +1,90 @@
+import type { PriorityChange } from './logic/optimistic';
+import type { ChatMessage, ChatView, Data, ItemText, LinkKind, Platform, Status, Undo } from './types';
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+type WithData<T = object> = Promise<{ data: Data } & T>;
+export interface Link { from: number; to: number; kind: LinkKind }
+export interface Api {
+  getData(): Promise<Data>;
+  getText(id: number): Promise<ItemText>;
+  saveText(id: number, body: { subject: string; body: string; hash: string; together?: boolean }): WithData<{ text: ItemText }>;
+  addVersion(id: number, version: { platform: Platform; subject: string; body: string }): WithData<{ id: number }>;
+  deleteItem(id: number): WithData;
+  priority(change: PriorityChange): WithData<{ message: string; undo: Undo }>;
+  undo(undo: Undo): WithData;
+  patchItems(patch: { ids: number[]; status?: Status; url?: string; platform?: Platform }): WithData;
+  setItemIssues(id: number, issues: number[]): WithData;
+  createBlast(blast: { name: string; description?: string; items?: number[] }): WithData<{ id: number }>;
+  patchBlast(id: number, patch: { name?: string; description?: string }): WithData;
+  setBlastItems(id: number, items: number[]): WithData;
+  deleteBlast(id: number): WithData;
+  addLink(link: Link): WithData;
+  removeLink(link: Link): WithData;
+  sync(force: boolean): WithData<{ message: string }>;
+  push(): WithData<{ message: string }>;
+  fileUrl(path: string): string;
+  refresh(id: number, blast: number | null): WithData;
+  getChat(id: number, blast: number | null): Promise<ChatView>;
+  ask(id: number, blast: number | null, text: string): Promise<ChatView>;
+  /** Calls `grow` each time the answer grows, then `end`. Returns a way to stop looking. */
+  watch(key: string, grow: (m: ChatMessage) => void, end: () => void): () => void;
+  stopChat(key: string): Promise<unknown>;
+  newChat(key: string): Promise<unknown>;
+  undoChat(key: string, change: string): WithData<{ messages: ChatMessage[] }>;
+}
+
+async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'Cannot reach Content Desk. Is it still running?');
+  }
+  if (!res.ok) {
+    const detail = await res.json().then((j: { detail?: unknown }) => j.detail).catch(() => null);
+    throw new ApiError(res.status, typeof detail === 'string' ? detail : `The request failed (${res.status}).`);
+  }
+  return res.json() as Promise<T>;
+}
+
+const withBlast = (blast: number | null, first: string) => (blast === null ? '' : `${first}blast=${blast}`);
+
+export const realApi: Api = {
+  getData: () => call('GET', '/api/data'),
+  getText: (id) => call('GET', `/api/items/${id}/text`),
+  saveText: (id, body) => call('PUT', `/api/items/${id}/text`, body),
+  addVersion: (id, version) => call('POST', `/api/items/${id}/versions`, version),
+  deleteItem: (id) => call('DELETE', `/api/items/${id}`),
+  priority: (change) => call('POST', '/api/priority', change),
+  undo: (undo) => call('POST', '/api/undo', { undo }),
+  patchItems: (patch) => call('PATCH', '/api/items', patch),
+  setItemIssues: (id, issues) => call('PUT', `/api/items/${id}/issues`, { issues }),
+  createBlast: (blast) => call('POST', '/api/blasts', blast),
+  patchBlast: (id, patch) => call('PATCH', `/api/blasts/${id}`, patch),
+  setBlastItems: (id, items) => call('PUT', `/api/blasts/${id}/items`, { items }),
+  deleteBlast: (id) => call('DELETE', `/api/blasts/${id}`),
+  addLink: (link) => call('POST', '/api/links', link),
+  removeLink: (link) => call('DELETE', '/api/links', link),
+  sync: (force) => call('POST', '/api/sync', { force }),
+  push: () => call('POST', '/api/github/push'),
+  fileUrl: (path) => (path.startsWith('/api/') ? path : `/api/file?path=${encodeURIComponent(path)}`),
+  refresh: (id, blast) => call('POST', `/api/items/${id}/refresh${withBlast(blast, '?')}`, {}),
+  getChat: (id, blast) => call('GET', `/api/chat?item=${id}${withBlast(blast, '&')}`),
+  ask: (id, blast, text) => call('POST', '/api/chat', { item: id, blast, text }),
+  watch: (key, grow, end) => {
+    const source = new EventSource(`/api/chat/${key}/live`);     // connects again by itself
+    source.onmessage = (e) => grow(JSON.parse(e.data as string) as ChatMessage);
+    source.addEventListener('end', () => { source.close(); end(); });
+    return () => source.close();
+  },
+  stopChat: (key) => call('POST', '/api/chat/stop', { key }),
+  newChat: (key) => call('POST', '/api/chat/new', { key }),
+  undoChat: (key, change) => call('POST', '/api/chat/undo', { key, change }),
+};

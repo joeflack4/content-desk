@@ -1,0 +1,93 @@
+# Words we use
+
+| Word | Meaning | Where it's kept |
+|---|---|---|
+| **Idea** | A GitHub issue: one story worth telling. It may have no content yet | GitHub |
+| **Post** | One thing in one place: a Medium article, a LinkedIn post, a YouTube video. Each platform has its own text. X and Bluesky can start with the same one, but they're two posts, each with its own link | A file, or a heading in a file |
+| **Unaffiliated** | A post whose file doesn't say which platform it's for | |
+| **Clip** | A short recording that videos are made from. Not posted on its own, so it has no post priority | A folder with a `module.json` |
+| **Blast** | Posts that go out together, for one feature or story | `content-desk/planning.json` in your content folder. It has no folder of its own: its posts can be in several |
+| **Campaign** | A sequence of blasts, for a major release. Not built, on purpose | |
+
+"Blast" is this app's word. In marketing, the nearest terms are *content cluster* or *hub and spoke*: one main piece with smaller ones that point to it. There, "blast" often means one email sent to everybody, so explain it when you talk to others.
+
+## How they fit together
+
+```mermaid
+erDiagram
+    ISSUE }o--o{ LABEL : has
+    ISSUE }o--o{ POST : "is the idea of"
+    BLAST }o--o{ POST : "groups, in order"
+    POST }o--o{ POST : "promotes, comes from, same text, other version"
+    CAMPAIGN |o..o{ BLAST : "later"
+    ISSUE {
+        int number
+        int creation_priority
+    }
+    POST {
+        string platform
+        string status
+        int post_priority
+        string subject
+        string body
+    }
+    BLAST {
+        string name
+    }
+```
+
+A post can be in several blasts. For example, a developer log that covers features A and B belongs to both:
+
+```mermaid
+flowchart LR
+    subgraph A[Blast: feature A]
+        A1[Article A] --- A2[LinkedIn post A]
+    end
+    subgraph B[Blast: feature B]
+        B1[Video B] --- B2[X post B]
+    end
+    D[Devlog about A and B]
+    A --- D
+    B --- D
+```
+
+**Finding posts that belong to several blasts:** a post that lists more than one issue in its `content.yml` is the first sign, because it tells more than one story. After that it takes reading.
+
+## Two priorities
+
+| | Creation priority | Post priority |
+|---|---|---|
+| Question | What should be made next? | What should be posted next? |
+| Belongs to | An idea | A post |
+| GitHub label | `priority:high` | `post-priority:high` |
+| Key in the app | Alt/Option + `1` to `6` | `1` to `6` |
+
+| Key | Level | Label word |
+|---|---|---|
+| 1 | Very high | `very-high` |
+| 2 | High | `high` |
+| 3 | Medium high | `mid-high` |
+| 4 | Medium | `mid` |
+| 5 | Medium low | `mid-low` |
+| 6 | Low | `low` |
+
+### How a post priority is set
+
+```mermaid
+flowchart TD
+    I["Idea's creation priority"] -- "first time only" --> P[Post priority of a post]
+    B[Setting a whole blast] -- "all its posts" --> P
+    P -- "average" --> A[Blast's priority]
+    Y[You, with keys 1 to 6] --> P
+    P -- "most urgent one still to post" --> L["Idea's post-priority label on GitHub"]
+```
+
+- **Start:** a new post copies the creation priority of its main issue, once. Later changes to the issue don't touch it. Parked posts and clips get none.
+- **Blast:** its priority is the average of its posts' priorities, such as 2.3. Posts without one don't count. Setting a blast's priority sets all its posts, also ones you set by hand. You can still change single posts afterwards, and the average follows.
+- **In several blasts:** a post has one priority, the last one set. It counts in the average of each blast.
+- **On GitHub:** an issue can have several posts, but only one label, so it shows the most urgent post priority among those not yet posted or parked. The app decides this label: a change made on GitHub is replaced at the next sync. Creation priority goes both ways.
+- **Creation priority of a post** is its main issue's. Changing it changes that issue, on GitHub and on the project boards, for all of the issue's posts.
+
+## Status
+
+`draft` → `ready` → `posted`. Videos are often `unlisted` (uploaded, not public) in between. `parked` means that you don't plan to post it, such as a style test.

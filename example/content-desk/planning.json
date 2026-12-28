@@ -1,0 +1,15 @@
+{
+ "about": "Decisions made in Content Desk. Post priority: 1 very high to 6 low. The app writes this file.",
+ "items": {
+  "posts/offline-maps-video/script.md": {"post_priority": 2, "post_priority_from": "you", "status": "ready"},
+  "posts/offline-maps/blog-post.md": {"post_priority": 1, "post_priority_from": "you"},
+  "posts/offline-maps/social-posts.md#LinkedIn@linkedin": {"post_priority": 2, "post_priority_from": "you"},
+  "posts/watering-reminders/social-posts.md#X@x": {"post_priority": 4, "post_priority_from": "you", "status": "ready"}
+ },
+ "ideas": {},
+ "blasts": [
+  {"slug": "offline-maps", "name": "Offline maps", "description": "Article first, then the short posts that point to it.", "items": ["posts/offline-maps/blog-post.md", "posts/offline-maps/social-posts.md#LinkedIn@linkedin", "posts/offline-maps/social-posts.md#X / Bluesky@x", "posts/offline-maps/social-posts.md#X / Bluesky@bluesky", "posts/offline-maps-video/script.md"]},
+  {"slug": "watering-reminders", "name": "Watering reminders", "description": "", "items": ["posts/watering-reminders/social-posts.md#X@x", "posts/watering-reminders/social-posts.md#Bluesky@bluesky"]}
+ ],
+ "links": []
+}

@@ -1,0 +1,106 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ApiError, type Api } from './api';
+import { applyPriority, type PriorityChange } from './logic/optimistic';
+import type { Data, Undo } from './types';
+
+export interface Toast { id: number; message: string; undo?: Undo; error?: boolean }
+type Patch = (d: Data) => Data;
+
+export function useStore(api: Api) {
+  const [server, setServer] = useState<Data | null>(null);
+  const [pending, setPending] = useState<{ id: number; apply: Patch }[]>([]);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const seq = useRef(0);
+
+  const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const toast = useCallback((t: Omit<Toast, 'id'>) => {
+    const id = ++seq.current;
+    setToasts((list) => [...list.slice(-2), { ...t, id }]);
+    setTimeout(() => dismiss(id), t.error || t.undo ? 9000 : 4000);
+  }, [dismiss]);
+
+  const load = useCallback(() => {
+    queue.current = queue.current.then(async () => {
+      try {
+        setServer(await api.getData());
+        setLoadError(null);
+      } catch (e) {
+        setLoadError((e as Error).message);
+      }
+    });
+  }, [api]);
+  useEffect(load, [load]);
+  // The server reads GitHub and the files by itself, so look again when you come back to the page.
+  useEffect(() => {
+    const back = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('focus', back);
+    return () => { document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); };
+  }, [load]);
+
+  /** Changes run one at a time. The screen shows `optimistic` at once and drops it if the call fails. */
+  const mutate = useCallback(<R extends { data: Data }>(call: () => Promise<R>, optimistic?: Patch, silent409 = false): Promise<R> => {
+    const id = ++seq.current;
+    if (optimistic) setPending((p) => [...p, { id, apply: optimistic }]);
+    const drop = () => setPending((p) => p.filter((x) => x.id !== id));
+    const run = queue.current.then(async () => {
+      try {
+        const result = await call();
+        setServer(result.data);
+        drop();
+        return result;
+      } catch (e) {
+        drop();
+        if (!(silent409 && e instanceof ApiError && e.status === 409)) toast({ message: (e as Error).message, error: true });
+        throw e;
+      }
+    });
+    queue.current = run.catch(() => undefined);
+    return run;
+  }, [toast]);
+
+  const data = useMemo(() => (server ? pending.reduce((d, p) => p.apply(d), server) : null), [server, pending]);
+
+  // Label changes go to GitHub a little later; look again while some are waiting.
+  const waiting = server?.github.waiting ?? 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(load, 5000);
+    return () => clearTimeout(timer);
+  }, [waiting, server, load]);
+
+  const actions = useMemo(() => {
+    const quiet = (p: Promise<unknown>) => p.then(() => true, () => false);
+    return {
+      priority: (change: PriorityChange) => {
+        if (!change.ids.length) return;
+        mutate(() => api.priority(change), (d) => applyPriority(d, change))
+          .then((r) => toast({ message: r.message, undo: r.undo }), () => undefined);
+      },
+      undo: (undo: Undo) => quiet(mutate(() => api.undo(undo))).then((ok) => ok && toast({ message: 'Undone' })),
+      patchItems: (patch: Parameters<Api['patchItems']>[0]) => quiet(mutate(() => api.patchItems(patch), (d) => {
+        const { ids, ...rest } = patch;
+        return { ...d, items: d.items.map((i) => (ids.includes(i.id) ? { ...i, ...rest } : i)) };
+      })),
+      deleteItem: (id: number) => quiet(mutate(() => api.deleteItem(id))),
+      setItemIssues: (id: number, issues: number[]) => quiet(mutate(() => api.setItemIssues(id, issues),
+        (d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, issues } : i)) }))),
+      createBlast: (blast: Parameters<Api['createBlast']>[0]) => mutate(() => api.createBlast(blast)).then((r) => r.id, () => null),
+      patchBlast: (id: number, patch: { name?: string; description?: string }) => quiet(mutate(() => api.patchBlast(id, patch),
+        (d) => ({ ...d, blasts: d.blasts.map((b) => (b.id === id ? { ...b, ...patch } : b)) }))),
+      setBlastItems: (id: number, items: number[]) => quiet(mutate(() => api.setBlastItems(id, items),
+        (d) => ({ ...d, blasts: d.blasts.map((b) => (b.id === id ? { ...b, items } : b)) }))),
+      deleteBlast: (id: number) => quiet(mutate(() => api.deleteBlast(id), (d) => ({ ...d, blasts: d.blasts.filter((b) => b.id !== id) }))),
+      addLink: (link: Parameters<Api['addLink']>[0]) => quiet(mutate(() => api.addLink(link))),
+      removeLink: (link: Parameters<Api['removeLink']>[0]) => quiet(mutate(() => api.removeLink(link))),
+      sync: (force: boolean) => mutate(() => api.sync(force)).then((r) => toast({ message: r.message }), () => undefined),
+      push: () => mutate(() => api.push()).then((r) => toast({ message: r.message }), () => undefined),
+    };
+  }, [api, mutate, toast]);
+
+  return { data, loadError, load, mutate, toast, toasts, dismiss, actions };
+}
+export type Store = ReturnType<typeof useStore>;
+export type Actions = Store['actions'];

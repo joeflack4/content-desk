@@ -1,0 +1,140 @@
+// The contract between the Python API (desk/api.py) and this app. Change both together.
+
+/** 1 very high, 2 high, 3 medium high, 4 medium, 5 medium low, 6 low */
+export type Level = 1 | 2 | 3 | 4 | 5 | 6;
+export type Group = 'written' | 'video' | 'clip';
+export type Kind = 'article' | 'post' | 'thread' | 'video' | 'short' | 'clip';
+export type Platform = 'medium' | 'linkedin' | 'x' | 'bluesky' | 'youtube' | 'none';
+export type Status = 'draft' | 'ready' | 'unlisted' | 'posted' | 'parked';
+
+export interface Item {
+  id: number;
+  key: string;                 // stable name, e.g. "posts/garden-app/social-posts.md#X@x"
+  title: string;
+  group: Group;
+  kind: Kind;
+  platform: Platform;
+  status: Status;
+  post_priority: Level | null;
+  post_priority_from: 'seed' | 'blast' | 'you' | null;
+  creation_priority: Level | null;   // from the main issue's priority label
+  issues: number[];            // the first is the main one
+  labels: string[];            // of all its issues, without priority and effort
+  project: string | null;      // "garden-app"...
+  effort: 'low' | 'mid' | 'high' | null;
+  blasts: number[];            // ids
+  links: { item: number; kind: LinkKind; out: boolean }[];
+  folder: string;              // the piece of work: posts in the same one are versions of one story
+  path: string;                // file in the repo
+  section: string | null;      // heading inside the file
+  words: number;
+  chars: number;
+  over_limit: boolean;         // longer than the platform allows
+  gaps: string[];              // placeholders still in the text, e.g. "[article link]"
+  seconds: number | null;      // videos
+  url: string | null;          // where it was posted or uploaded
+  posted_at: string | null;
+  updated_at: string;          // ISO
+  text: string;                // the body, for searching on screen
+}
+/** `a derived_from b`: a was cut or written from b. `a promotes b`: a points people to b. `same_text`: two places share one text. `version_of`: another take on the same story. */
+export type LinkKind = 'derived_from' | 'promotes' | 'same_text' | 'version_of';
+
+export interface Issue {
+  number: number;
+  title: string;
+  state: 'open' | 'closed';
+  url: string;
+  body: string;                // markdown
+  labels: string[];            // without priority and effort
+  creation_priority: Level | null;
+  post_priority: Level | null; // highest of its unposted items, or its own when it has no items
+  effort: 'low' | 'mid' | 'high' | null;
+  project: string | null;
+  setup: boolean;              // a setup task, not a content idea
+  items: number[];
+  created_at: string;
+  updated_at: string;
+}
+export interface Label { name: string; color: string; description: string; group: string } // group: format, type, topic, project, setup, other
+export interface Blast { id: number; slug: string; name: string; description: string; items: number[] /* in posting order */ }   // its priority is the average of its posts'
+export interface Coverage {
+  unlinked_items: number[];
+  unclaimed_files: { path: string; folder: string; size: number }[];
+  unknown_issues: { key: string; issue: number }[];
+  ideas_without_content: number[];   // open, not setup
+  files: number;                     // counted under the content folders
+}
+export interface GithubState { waiting: number; error: string | null; last_sync: string | null; last_push: string | null; backup_error: string | null /* why priorities and blasts aren't committed yet */ }
+export interface PlatformInfo { id: Platform; name: string; has_subject: boolean; limit: number | null }
+
+/** GET /api/data : everything, once. Filtering, sorting and paging happen in the browser. */
+export interface Data {
+  items: Item[]; issues: Issue[]; labels: Label[]; blasts: Blast[];
+  coverage: Coverage; github: GithubState; platforms: PlatformInfo[];
+}
+
+/** GET /api/items/:id/text */
+export interface ItemText {
+  id: number;
+  has_subject: boolean;
+  subject: string;             // '' when the platform has none
+  body: string;                // what gets posted (markdown)
+  notes: string;               // text around the post in the same file that isn't posted (read-only)
+  script: string | null;       // videos: the spoken script (read-only)
+  hash: string;                // send back when saving
+  shared_with: number[];       // other items that use this same text, until it's changed for one of them
+  previews: string[];          // image or video files to show, as /api/file?path=...
+}
+/** One file that an answer changed. `diff`: each place that changed, word by word. `group`: undone together. */
+export interface ChatChange { id: string; path: string; created: boolean; undone: boolean; group: string | null; posts: string[] /* the platforms whose text changed, if it was through Content Desk */; diff: ['same' | 'del' | 'add', string][][] }
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  at: string;
+  parts: { type: 'text' | 'step'; text: string }[];   // step: what Claude did, such as "Reading posts/a/sources.md"
+  changes: ChatChange[];
+  notes?: string[];            // what you should know about the changes
+  running: boolean;
+  error: string | null;
+}
+/** GET /api/chat?item=...&blast=... : one chat for each blast, or for the folder of a post that's in none */
+export interface ChatView {
+  key: string;
+  blast: number | null;
+  name: string;
+  folders: string[];           // Claude starts in the first, and may change files only in these
+  problem: string | null;      // why it can't be used, such as "Claude Code isn't installed"
+  messages: ChatMessage[];
+}
+/*
+Every change returns `{ data: Data }` plus what's listed, so the app replaces its copy in one step.
+
+PUT    /api/items/:id/text     { subject, body, hash, together? } -> { data, text: ItemText }   409 { detail } when the file changed on disk
+                               Changes this item only: a text it shared with others becomes its own. `together` changes all of them.
+POST   /api/items/:id/versions { platform, subject?, body }    -> { data, id }   a new text for another platform, in the same folder
+DELETE /api/items/:id                                          -> { data }       takes the text out of its file, and keeps a copy in the data folder's trash
+POST   /api/priority           { target: 'items'|'issues'|'blasts', ids: number[], which: 'post'|'creation', level: Level|null }
+                                                              -> { data, message: string, undo: Undo }
+                               'creation' on items changes each item's main issue. 'blasts' takes only 'post', and passes the level to all of the blast's items.
+POST   /api/undo               { undo: Undo }                  -> { data }
+PATCH  /api/items              { ids, status?, url?, platform? }  -> { data }
+PUT    /api/items/:id/issues   { issues: number[] }           -> { data }     writes content.yml beside the file
+POST   /api/blasts             { name, description?, items? } -> { data, id }
+PATCH  /api/blasts/:id         { name?, description? }        -> { data }
+PUT    /api/blasts/:id/items   { items: number[] }            -> { data }     the whole list, in order
+DELETE /api/blasts/:id                                        -> { data }     the posts stay
+POST   /api/links              { from: number, to: number, kind: LinkKind } -> { data }
+DELETE /api/links              { from, to, kind }             -> { data }
+POST   /api/sync               { force?: boolean }            -> { data, message }
+POST   /api/github/push                                       -> { data, message }    sends the waiting label changes now
+POST   /api/items/:id/refresh?blast=...                        -> { data }     reads only the files of this post's blast again, without GitHub
+POST   /api/chat               { item, blast?, text }          -> ChatView     starts an answer. 409 while another one is being written
+GET    /api/chat/:key/live                                     server-sent events: the last ChatMessage, again each time it grows, then "end"
+POST   /api/chat/stop          { key }
+POST   /api/chat/new           { key }                         the old chat moves to chats/old in the data folder
+POST   /api/chat/undo          { key, change }                 -> { data, messages }   puts the file back. The second time, it does the change again
+GET    /api/file?path=...                                     a file under the content folders
+Errors: { detail: string } in plain words, safe to show.
+*/
+export type Undo = unknown; // opaque: send it back as it came
