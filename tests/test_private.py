@@ -30,11 +30,12 @@ def repo(tmp_path):
 def test_ordinary_work_passes(repo):
     r = repo(text="Write to sam@example.com, or see /Users/you/content\n")
     assert r.returncode == 0, r.stderr
+    assert repo(text="Fine", email=f"me{AT}gmail.com").returncode == 0      # who made a commit is meant to be public
 
 
 @pytest.mark.parametrize("change", [
     {"text": f"mail me{AT}gmail.com"}, {"text": "/Users/" + "jane/notes"}, {"text": "sk-" + "a1B2" * 8}, {"text": "For secret client only"}, {"path": "Secret Client.md"},
-    {"path": "content.db"}, {"path": "content-desk/planning.json"}, {"path": ".env"}, {"email": f"me{AT}gmail.com"}, {"message": "For Secret Client"}])
+    {"path": "content.db"}, {"path": "content-desk/planning.json"}, {"path": ".env"}, {"message": "For Secret Client"}])
 def test_private_things_are_refused(repo, change):
     r = repo(**change)
     assert r.returncode == 1 and "would become public" in r.stderr
