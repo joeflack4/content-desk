@@ -219,6 +219,13 @@ def undo(s: Session, u: dict) -> None:
     for row in u.get("settled", []):
         unlinked.put(s, *row)
     items = []
+    for id_, status, at in u.get("status", []):
+        if i := s.get(Item, id_):
+            i.status, i.posted_at = status, at
+            items.append(i)
+    if u.get("finished"):
+        s.flush()
+        order.put_back(s, u["finished"])
     for id_, level, source in u.get("items", []):
         if i := s.get(Item, id_):
             i.post_priority, i.post_priority_from = level, source
@@ -235,7 +242,8 @@ def undo(s: Session, u: dict) -> None:
 
 
 # ---------- posts ----------
-def update_items(s: Session, ids: list[int], changes: dict) -> None:
+def update_items(s: Session, ids: list[int], changes: dict) -> dict:
+    """Returns how to undo a change of status."""
     rows = pick(s, Item, ids)
     if "status" in changes and changes["status"] not in STATUSES:
         raise Problem("Unknown status")
@@ -244,13 +252,22 @@ def update_items(s: Session, ids: list[int], changes: dict) -> None:
     url = changes.get("url")
     if url and not re.match(r"https?://", url):
         raise Problem("The address has to start with http:// or https://")
+    u: dict = {}
+    if "status" in changes:
+        u = {"status": [[i.id, i.status, i.posted_at] for i in rows]}
+        before = order.finished(s)
+        places = {b.id: b.manual for b in s.scalars(select(Blast))}
     for i in rows:
         for k in ("status", "url", "audience"):
             if k in changes:
                 setattr(i, k, changes[k] or None if k == "url" else changes[k])
         if "status" in changes:
             i.posted_at = (i.posted_at or db.now()) if i.status == "posted" else None
+    if u:
+        s.flush()
+        u["finished"] = [[b, places[b]] for b in order.finished(s) - before]
     queue_post_labels(s, issues_of(rows))
+    return u
 
 
 def known_audience(name: str | None) -> str:

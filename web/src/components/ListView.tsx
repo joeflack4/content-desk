@@ -1,11 +1,12 @@
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type Row } from '@tanstack/react-table';
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent, type MutableRefObject, type ReactNode } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, type MouseEvent, type MutableRefObject, type ReactNode } from 'react';
 import type { FieldDef } from '../logic/fields';
-import { countRules, emptyFilters, makePredicate, type Filters } from '../logic/filter';
+import { countRules, emptyFilters, makePredicate, usesField, type Filters } from '../logic/filter';
 import { groupRows } from '../logic/group';
 import { paginate, toEntries, type Entry } from '../logic/paging';
 import { matchTerms, parseQuery, type Haystack } from '../logic/search';
 import { sortRows, type Sort } from '../logic/sort';
+import { useKept } from '../kept';
 import { usePersisted } from '../prefs';
 import { ActiveChips, Advanced, QuickFilters } from './Filters';
 import { Pager } from './Pager';
@@ -33,7 +34,7 @@ export interface Column<T> {
 }
 export interface Switch<T> { id: string; label: string; test: (row: T) => boolean }
 
-interface Prefs { view: string; sort: Sort[]; group: string; size: number; hidden: string[] | null; filters: Filters }
+interface Prefs { view: string; sort: Sort[]; group: string; size: number; hidden: string[] | null; filters: Filters; done: boolean }
 
 interface Props<T> {
   name: string;
@@ -53,7 +54,8 @@ interface Props<T> {
   open: (id: number) => void;
   close: () => boolean;
   keys: MutableRefObject<KeyTarget | null>;
-  bulk: (ids: number[]) => ReactNode;
+  bulk: (ids: number[], clear: () => void) => ReactNode;
+  done?: (row: T) => boolean;     // these are out of sight until you ask for them, or filter by status
   rowName: (row: T) => string;
 }
 
@@ -89,9 +91,9 @@ const MemoRow = memo(RowView, (a, b) => a.entryKey === b.entryKey && a.snippet =
 export function ListView<T>(p: Props<T>) {
   const { state, setState, fields, getId } = p;
   const [prefs, setPrefs] = usePersisted<Prefs>(`desk.${p.name}`, {
-    view: p.switches[0].id, sort: p.defaultSort, group: '', size: 50, hidden: null, filters: emptyFilters(),
+    view: p.switches[0].id, sort: p.defaultSort, group: '', size: 50, hidden: null, filters: emptyFilters(), done: false,
   });
-  const [advanced, setAdvanced] = useState(false);
+  const [advanced, setAdvanced] = useKept(`${p.name}.advanced`, () => false);
   const scroller = useRef<HTMLDivElement>(null);
   const anchor = useRef<string | null>(null);
   const query = useDeferredValue(p.query);
@@ -112,14 +114,19 @@ export function ListView<T>(p: Props<T>) {
     });
     return { rows, snippets };
   }, [p.rows, p.haystacks, query, getId]);
-  const filtered = useMemo(() => searched.rows.filter(makePredicate(filters, fields)), [searched, filters, fields]);
+  const matching = useMemo(() => searched.rows.filter(makePredicate(filters, fields)), [searched, filters, fields]);
+  const isDone = p.done;
+  const asked = usesField(filters, 'status');          // a filter by status says itself what to show
+  const withDone = !isDone || prefs.done || asked;
+  const filtered = useMemo(() => (withDone ? matching : matching.filter((r) => !isDone!(r))), [matching, withDone, isDone]);
+  const doneCount = useMemo(() => (isDone ? matching.filter((r) => view.test(r) && isDone(r)).length : 0), [matching, view, isDone]);
   const counts = useMemo(() => p.switches.map((s) => filtered.filter(s.test).length), [filtered, p.switches]);
   const sorted = useMemo(() => sortRows(filtered.filter(view.test), prefs.sort, fields), [filtered, view, prefs.sort, fields]);
   const groups = useMemo(() => (groupField ? groupRows(sorted, groupField) : null), [sorted, groupField]);
   const entries = useMemo(() => toEntries(sorted, groups, state.collapsed, getId), [sorted, groups, state.collapsed, getId]);
 
   // A new search, filter or order starts at page 1.
-  const pageKey = JSON.stringify([query, filters, prefs.view, prefs.sort, prefs.group]);
+  const pageKey = JSON.stringify([query, filters, prefs.view, prefs.sort, prefs.group, prefs.done]);
   const wanted = state.pageKey === pageKey ? state.page : 1;
   // Memoised: the table treats a new array as new data.
   const page = useMemo(() => paginate(entries, wanted, prefs.size), [entries, wanted, prefs.size]);
@@ -269,6 +276,7 @@ export function ListView<T>(p: Props<T>) {
           Advanced{rulesOn > 0 && <span className="count">{rulesOn}</span>}
         </button>
         <span className="grow" />
+        {isDone && <button type="button" className="btn ghost" aria-pressed={withDone} disabled={asked} data-tip={asked ? 'The filter by status decides this' : 'Posts that are out: status Posted'} onClick={() => set({ done: !prefs.done })}>Show Done <span className="count">{doneCount}</span></button>}
         <label className="inline">Group by
           <select value={groupField?.id ?? ''} onChange={(e) => { set({ group: e.target.value }); e.target.blur(); }}>
             <option value="">None</option>
@@ -289,7 +297,7 @@ export function ListView<T>(p: Props<T>) {
         <div className="bulk" role="region" aria-label="Selected rows">
           <strong>{selected.length} selected{hiddenSelected > 0 && ` (${hiddenSelected} hidden by filters)`}</strong>
           <button type="button" className="link" onClick={() => selectMany(selected, false)}>Clear</button>
-          {p.bulk(selected)}
+          {p.bulk(selected, () => selectMany(selected, false))}
         </div>
       )}
       <div className="table-scroll" ref={scroller}>
@@ -338,7 +346,8 @@ export function ListView<T>(p: Props<T>) {
         </table>
         {!entries.length && (
           <div className="empty">
-            <p>Nothing matches.</p>
+            <p>Nothing matches.{!withDone && doneCount > 0 && ` Of the posts that are done, ${doneCount} ${doneCount === 1 ? 'does' : 'do'}.`}</p>
+            {!withDone && doneCount > 0 && <button type="button" className="btn" onClick={() => set({ done: true })}>Show Done</button>}
             <button type="button" className="btn" onClick={() => set({ filters: emptyFilters() })}>Clear filters</button>
           </div>
         )}

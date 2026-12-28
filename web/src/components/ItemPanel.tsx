@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { ApiError, type Api } from '../api';
 import { onDisk } from '../logic/chat';
 import { counts, splitThread } from '../logic/count';
-import { AUDIENCE_NAMES, AUDIENCES, cap, LEVEL_NAMES, PLATFORM_NAMES, STATUSES, WRITTEN } from '../logic/fields';
+import { AUDIENCE_NAMES, AUDIENCES, cap, isDone, LEVEL_NAMES, PLATFORM_NAMES, STATUSES, WRITTEN } from '../logic/fields';
 import { toHtml, toPreview } from '../markdown';
 import type { Store } from '../store';
 import type { Audience, Data, Item, ItemText, Label, LinkKind, Platform, Status } from '../types';
@@ -207,6 +207,9 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
         <div className="line start post-line">
           <PostTo item={item} data={data} api={api} unsaved={{ is: dirty, save }} writing={writing} />
           <PostAll blasts={data.blasts.filter((b) => item.blasts.includes(b.id))} data={data} api={api} unsaved={{ is: unsaved, save: saveHere }} />
+          {!writing && (isDone(item)
+            ? <button type="button" className="btn" data-tip="Back to the lists, with the status Ready" onClick={() => void actions.markDone([item.id], false)}>Not Done</button>
+            : <button type="button" className="btn" data-tip="It's out. Sets the status to Posted, and takes it out of the lists" onClick={() => void actions.markDone([item.id], true)}><Icon name="check" /> Mark Done</button>)}
         </div>
         {draft && <NewVersion draft={draft} change={(d) => { setDraft(draft.platform, d); if (!d) setWriting(null); }} item={item} limit={data.platforms.find((p) => p.id === draft.platform)?.limit ?? null} source={{ subject, body }} saving={saving} save={() => void createAndOpen()} />}
         {!draft && <>

@@ -238,6 +238,42 @@ def test_a_new_blast_is_still_new_in_another_database(c):
     assert now(c) == ["l1", "new", "l2", "l4"]
 
 
+def status(c, value, *of):
+    r = c.patch("/api/items", json={"ids": [item(c, n) for n in of], "status": value})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_a_finished_blast_goes_last_and_undo_brings_it_back(c):
+    for name, of in (("a", [1, 2]), ("b", [3]), ("c", [4])):
+        blast(c, name, *of)
+    move(c, "c", 1)
+    assert now(c) == ["c", "a", "b"]
+    first = status(c, "posted", 1)
+    assert now(c) == ["c", "a", "b"]                                  # one of its two is still to go out
+    r = status(c, "posted", 2)
+    assert now(c) == ["c", "b", "a"]
+    blast(c, "new", 6)
+    assert now(c) == ["c", "b", "new", "a"]                           # a new one comes before what's finished
+    assert names(move(c, "a", 1).json()["data"]) == ["c", "b", "new", "a"]
+    assert names(move(c, "c", 99).json()["data"]) == ["b", "new", "c", "a"]
+    d = c.post("/api/undo", json={"undo": r["undo"]}).json()["data"]
+    assert names(d) == ["b", "a", "new", "c"]                         # its old place, 2
+    c.post("/api/undo", json={"undo": first["undo"]})
+    i = next(i for i in c.get("/api/data").json()["items"] if i["id"] == item(c, 1))
+    assert i["status"] == "draft" and i["posted_at"] is None
+
+
+def test_several_finished_at_once_come_back_together(c):
+    for n in range(1, 6):
+        blast(c, f"b{n}", n)
+    r = status(c, "posted", 1, 2, 4)
+    assert now(c) == ["b3", "b5", "b1", "b2", "b4"]
+    assert json.loads(planning.PATH.read_text())["manual_order"] == now(c)
+    c.post("/api/undo", json={"undo": r["undo"]})
+    assert now(c) == ["b1", "b2", "b3", "b4", "b5"]
+
+
 def test_dragged_blasts_dont_pull_new_ones_along():
     assert order.spot([], 3) == 0
     assert order.spot([2, 2, 3, 3, 4], 3) == 4

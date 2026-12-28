@@ -18,7 +18,7 @@ export interface Api {
   deleteItem(id: number): WithData;
   priority(change: PriorityChange): WithData<{ message: string; undo: Undo }>;
   undo(undo: Undo): WithData;
-  patchItems(patch: { ids: number[]; status?: Status; url?: string; platform?: Platform; audience?: Audience }): WithData;
+  patchItems(patch: { ids: number[]; status?: Status; url?: string; platform?: Platform; audience?: Audience }): WithData<{ undo: Undo | null }>;
   setItemIssues(id: number, issues: number[]): WithData;
   createBlast(blast: { name: string; description?: string; items?: number[]; audience?: Audience; project?: string }): WithData<{ id: number }>;
   patchBlast(id: number, patch: { name?: string; description?: string; audience?: Audience; project?: string }): WithData;

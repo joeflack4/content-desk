@@ -132,7 +132,7 @@ POST   /api/priority           { target: 'items'|'issues'|'blasts', ids: number[
                                                               -> { data, message: string, undo: Undo }
                                'creation' on items changes each item's main issue. 'blasts' takes only 'post', and passes the level to all of the blast's items.
 POST   /api/undo               { undo: Undo }                  -> { data }
-PATCH  /api/items              { ids, status?, url?, platform?, audience? } -> { data }
+PATCH  /api/items              { ids, status?, url?, platform?, audience? } -> { data, undo }     undo: for a status, else null
 PUT    /api/items/:id/issues   { issues: number[] }           -> { data }     writes content.yml beside the file
 POST   /api/blasts             { name, description?, items?, audience?, project?, post_priority? } -> { data, id }   post_priority: of all its posts
 PATCH  /api/blasts/:id         { name?, description?, audience?, project? } -> { data }     project '': that of its posts

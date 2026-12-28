@@ -114,6 +114,14 @@ export function itemFields(data: Data): FieldDef<Item>[] {
   ];
 }
 
+/** Done is the status Posted: it's out, from the app or by hand. */
+export const isDone = (i: Item) => i.status === 'posted';
+/** Nothing left to post. The server says the same: desk/order.py. */
+export function blastDone(posts: Item[]): boolean {
+  const count = posts.filter((i) => i.kind !== 'clip');
+  return count.length > 0 && count.every(isDone);
+}
+
 /** One row of the Blasts table: a blast with its posts looked up. */
 export interface BlastRow { blast: Blast; posts: Item[]; project: string; platforms: string[]; posted: number; gaps: number; priority: number | null /* the average of its posts, without those that have none */ }
 

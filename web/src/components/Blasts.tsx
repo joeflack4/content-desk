@@ -1,7 +1,8 @@
 import { Fragment, useMemo, useRef, useState, type DragEvent, type MutableRefObject, type ReactNode } from 'react';
-import { AUDIENCE_NAMES, AUDIENCES, BLAST_FIELDS, blastProject, blastRows, cap, platformName, type BlastRow } from '../logic/fields';
+import { AUDIENCE_NAMES, AUDIENCES, BLAST_FIELDS, blastDone, blastProject, blastRows, cap, isDone, platformName, type BlastRow } from '../logic/fields';
 import { parseQuery, matchTerms, makeHaystack } from '../logic/search';
 import { sortRows, type Sort } from '../logic/sort';
+import { useKept } from '../kept';
 import { usePersisted } from '../prefs';
 import type { Api } from '../api';
 import type { Actions } from '../store';
@@ -39,8 +40,9 @@ function averageOf(posts: Item[]) {
 }
 
 export function Blasts({ data, query, actions, openId, openItem, close, keys, api, unsaved, moving, cards, setCards }: Props) {
-  const [focus, setFocus] = useState<number | null>(null);
-  const [opened, setOpened] = useState<Set<number>>(new Set());
+  const [focus, setFocus] = useKept<number | null>('blasts.focus', () => null);
+  const [opened, setOpened] = useKept('blasts.opened', () => new Set<number>());
+  const [withDone, setWithDone] = usePersisted('desk.blasts.done', false);
   const [sorts, setSorts] = usePersisted('desk.blasts.sort', FIRST);
   const before = useRef(FIRST);                     // the sort to go back to when manual order is switched off
   const [drag, setDrag] = useState<{ id: number; at: number | null } | null>(null);   // `at`: the gap above this row
@@ -48,10 +50,13 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, ap
   const [remove, setRemove] = useState<Blast | null>(null);
   const rows = useMemo(() => blastRows(data), [data]);
   const terms = parseQuery(query);
-  const shown = sortRows(rows, cards ? FIRST : sorts, BLAST_FIELDS)
+  const matching = sortRows(rows, cards ? FIRST : sorts, BLAST_FIELDS)
     .filter(({ blast, posts, project }) => matchTerms(makeHaystack([blast.name, blast.description, project, blast.audience && AUDIENCE_NAMES[blast.audience], ...posts.map((i) => i.title)], ''), terms).ok);
 
-  // Manual order is nothing more than this sort: what you see is the order, so a place on screen is a number.
+  const shown = withDone ? matching : matching.filter((r) => !blastDone(r.posts));
+  const doneBlasts = matching.filter((r) => blastDone(r.posts)).length;
+
+  // Manual order is nothing more than this sort: what you see is the order. Blasts that are done can be out of sight, so a place is the number of the row there.
   const manual = !cards && sorts.length === 1 && sorts[0].field === 'manual' && sorts[0].dir === 'asc';
   const canDrag = manual && !terms.length && !moving;
   const show = (id: number) => requestAnimationFrame(() => {
@@ -82,7 +87,7 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, ap
     const at = gap(e);
     const from = shown.findIndex((r) => r.blast.id === drag?.id);
     setDrag(null);
-    if (canDrag && at !== null && from >= 0) void moveTo(shown[from].blast.id, at > from ? at : at + 1);
+    if (canDrag && at !== null && from >= 0) void moveTo(shown[from].blast.id, shown[at > from ? at - 1 : at].blast.manual!);
   };
 
   const toggle = (id: number) => setOpened((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
@@ -101,7 +106,7 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, ap
     open: () => {
       const row = shown.find((r) => r.blast.id === focus);
       if (row && !cards) toggle(row.blast.id);
-      else if (row?.posts.length) openItem(row.posts[0].id);
+      else if (row?.posts.length) openItem((row.posts.find((i) => !isDone(i)) ?? row.posts[0]).id);
     },
     clear: () => { if (close()) return true; setFocus(null); return true; },
   };
@@ -117,7 +122,7 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, ap
       <button type="button" className="btn ghost danger" onClick={() => setRemove(blast)}>Delete</button>
     </>
   );
-  const posts = (row: BlastRow, more?: ReactNode) => <Posts row={row} data={data} actions={actions} openId={openId} openPost={openPost} more={more} />;
+  const posts = (row: BlastRow, more?: ReactNode) => <Posts row={row} data={data} actions={actions} openId={openId} openPost={openPost} more={more} withDone={withDone} />;
 
   return (
     <div className={`page blasts${cards ? '' : ' wide'}`}>
@@ -128,6 +133,7 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, ap
           : 'Drag a row by its handle, or click its number. 1 goes out first.'}</p>
         {!cards && <button type="button" className="btn" aria-pressed={manual} disabled={moving} data-tip={manual ? 'Go back to the sort from before' : 'Sort by manual priority, and drag rows to change it'}
           onClick={() => (manual ? setSorts(before.current) : startManual())}><Icon name="drag" /> Manual order</button>}
+        <button type="button" className="btn" aria-pressed={withDone} data-tip="Posts that are out, and blasts with nothing left to post" onClick={() => setWithDone(!withDone)}>Show Done{doneBlasts > 0 && <span className="count">{doneBlasts}</span>}</button>
         <button type="button" className="btn primary" onClick={() => setForm('new')}><Icon name="plus" /> New blast</button>
         <div className="segmented joined" role="radiogroup" aria-label="View">
           {[false, true].map((on) => (
@@ -135,7 +141,7 @@ export function Blasts({ data, query, actions, openId, openItem, close, keys, ap
           ))}
         </div>
       </div>
-      {!shown.length && <div className="empty"><p>{data.blasts.length ? 'No blast matches.' : 'No blasts yet.'}</p></div>}
+      {!shown.length && <div className="empty"><p>{!data.blasts.length ? 'No blasts yet.' : matching.length ? 'The blasts that match are done.' : 'No blast matches.'}</p></div>}
       {cards ? shown.map((row) => {
         const { blast } = row;
         return (
@@ -246,19 +252,23 @@ function Place({ blast, of, move: go }: { blast: Blast; of: number; move: (to: n
 }
 
 /** A blast's posts, to open, reorder, remove and add. */
-function Posts({ row: { blast, posts }, data, actions, openId, openPost, more }: { row: BlastRow; more?: ReactNode; data: Data; actions: Actions; openId: number | null; openPost: (id: number) => void }) {
-  const [drag, setDrag] = useState<number | null>(null);
+function Posts({ row: { blast, posts }, data, actions, openId, openPost, more, withDone }: { row: BlastRow; more?: ReactNode; withDone: boolean; data: Data; actions: Actions; openId: number | null; openPost: (id: number) => void }) {
+  const [drag, setDrag] = useState<number | null>(null);        // a post
+  const shown = withDone ? posts : posts.filter((i) => !isDone(i));
+  const away = posts.length - shown.length;
+  /** To the place of another post on screen. Those that are out of sight keep theirs. */
+  const swap = (id: number, to: number) => set(move(blast.items, blast.items.indexOf(id), blast.items.indexOf(to)));
   const set = (list: number[]) => void actions.setBlastItems(blast.id, list);
   return (
     <>
       <ol className="posts">
-        {posts.map((item, i) => {
+        {shown.map((item, i) => {
           const others = item.blasts.filter((b) => b !== blast.id).map((b) => data.blasts.find((x) => x.id === b)?.name).filter(Boolean);
           return (
-            <li key={item.id} draggable className={`${drag === i ? 'dragging' : ''}${openId === item.id ? ' open' : ''}`}
-              onDragStart={(e) => { setDrag(i); e.dataTransfer.setData('text/plain', item.title); }}
+            <li key={item.id} draggable className={`${drag === item.id ? 'dragging' : ''}${openId === item.id ? ' open' : ''}`}
+              onDragStart={(e) => { setDrag(item.id); e.dataTransfer.setData('text/plain', item.title); }}
               onDragOver={(e) => { if (drag !== null) e.preventDefault(); }}
-              onDrop={(e) => { e.preventDefault(); if (drag !== null && drag !== i) set(move(blast.items, drag, i)); setDrag(null); }}
+              onDrop={(e) => { e.preventDefault(); if (drag !== null && drag !== item.id) swap(drag, item.id); setDrag(null); }}
               onDragEnd={() => setDrag(null)}>
               <span className="grip" aria-hidden="true"><Icon name="drag" /></span>
               <span className="num muted">{i + 1}</span>
@@ -267,13 +277,14 @@ function Posts({ row: { blast, posts }, data, actions, openId, openPost, more }:
               {others.length > 0 && <span className="chip also" data-tip={`Also in:\n${others.join('\n')}`}>Also in {others.length === 1 ? others[0] : `${others.length} blasts`}</span>}
               <span className="muted meta">{platformName(item) || cap(item.kind)}</span>
               <span className={`status s-${item.status}`}>{cap(item.status)}</span>
-              <button type="button" className="icon-btn" aria-label={`Move ${item.title} up`} disabled={i === 0} onClick={() => set(move(blast.items, i, i - 1))}><Icon name="up" /></button>
-              <button type="button" className="icon-btn" aria-label={`Move ${item.title} down`} disabled={i === posts.length - 1} onClick={() => set(move(blast.items, i, i + 1))}><Icon name="down" /></button>
+              <button type="button" className="icon-btn" aria-label={`Move ${item.title} up`} disabled={i === 0} onClick={() => swap(item.id, shown[i - 1].id)}><Icon name="up" /></button>
+              <button type="button" className="icon-btn" aria-label={`Move ${item.title} down`} disabled={i === shown.length - 1} onClick={() => swap(item.id, shown[i + 1].id)}><Icon name="down" /></button>
               <button type="button" className="icon-btn" aria-label={`Remove ${item.title} from ${blast.name}`} onClick={() => set(blast.items.filter((x) => x !== item.id))}><Icon name="close" /></button>
             </li>
           );
         })}
       </ol>
+      {away > 0 && <p className="muted">{away} done, not shown</p>}
       <div className="line start">
         <Popover className="btn ghost" label={<><Icon name="plus" /> Add post</>}>
           {() => <SearchList placeholder="Find content" options={data.items.filter((i) => !blast.items.includes(i.id)).map((i) => ({ value: String(i.id), label: i.title }))} pick={(v) => set([...blast.items, Number(v)])} />}
