@@ -120,6 +120,8 @@ export function useStore(api: Api) {
           setMoving(false);
         }
       },
+      /** Fails with the reason, for the form to show. */
+      addPost: (id: number, post: Parameters<Api['addPost']>[1]) => mutate(() => api.addPost(id, post)).then((r) => { toast({ message: r.ids.length === 1 ? 'Post added' : `${r.ids.length} posts added, with one text` }); return r.ids; }),
       deleteBlast: (id: number) => quiet(mutate(() => api.deleteBlast(id), (d) => ({ ...d, blasts: d.blasts.filter((b) => b.id !== id) }))),
       settle: (change: Parameters<Api['settle']>[0]) => mutate(() => api.settle(change)).then((r) => toast({ message: r.message, undo: r.undo }), () => undefined),
       addLink: (link: Parameters<Api['addLink']>[0]) => quiet(mutate(() => api.addLink(link))),

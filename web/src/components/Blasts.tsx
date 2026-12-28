@@ -8,6 +8,7 @@ import type { Api } from '../api';
 import type { Actions } from '../store';
 import type { Audience, Blast, Data, Item } from '../types';
 import type { KeyTarget } from './ListView';
+import { NewPostForm } from './NewPost';
 import { PostAll, type Unsaved } from './Post';
 import { ABOUT, SortHead } from './SortHead';
 import { AudienceCell, Dialog, Icon, Popover, PriorityMark, PriorityPicker, SearchList } from './ui';
@@ -254,6 +255,7 @@ function Place({ blast, of, move: go }: { blast: Blast; of: number; move: (to: n
 /** A blast's posts, to open, reorder, remove and add. */
 function Posts({ row: { blast, posts }, data, actions, openId, openPost, more, withDone }: { row: BlastRow; more?: ReactNode; withDone: boolean; data: Data; actions: Actions; openId: number | null; openPost: (id: number) => void }) {
   const [drag, setDrag] = useState<number | null>(null);        // a post
+  const [adding, setAdding] = useState(false);
   const shown = withDone ? posts : posts.filter((i) => !isDone(i));
   const away = posts.length - shown.length;
   /** To the place of another post on screen. Those that are out of sight keep theirs. */
@@ -286,11 +288,13 @@ function Posts({ row: { blast, posts }, data, actions, openId, openPost, more, w
       </ol>
       {away > 0 && <p className="muted">{away} done, not shown</p>}
       <div className="line start">
-        <Popover className="btn ghost" label={<><Icon name="plus" /> Add post</>}>
+        <Popover className="btn ghost" label={<><Icon name="plus" /> Add existing</>}>
           {() => <SearchList placeholder="Find content" options={data.items.filter((i) => !blast.items.includes(i.id)).map((i) => ({ value: String(i.id), label: i.title }))} pick={(v) => set([...blast.items, Number(v)])} />}
         </Popover>
+        <button type="button" className="btn ghost" onClick={() => setAdding(true)}><Icon name="plus" /> Add new</button>
         {more}
       </div>
+      {adding && <NewPostForm blast={blast} data={data} actions={actions} close={() => setAdding(false)} added={(id) => { setAdding(false); openPost(id); }} />}
     </>
   );
 }

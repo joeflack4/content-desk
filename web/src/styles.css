@@ -359,3 +359,7 @@ kbd { font: 12px ui-monospace, Menlo, monospace; border: 1px solid var(--line-st
 .folder .opener { flex: 1; min-width: 0; font-weight: 500; }
 .settled { margin-bottom: 12px; }
 .settled summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+fieldset.field { border: 0; padding: 0; margin: 0 0 6px; min-width: 0; }
+fieldset.field legend { padding: 0; margin-bottom: 4px; }
+fieldset.field label { color: var(--text); font-size: 13px; margin-right: 10px; }
+dialog.prompt form textarea { font: inherit; height: min(260px, 40vh); }

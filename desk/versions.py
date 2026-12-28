@@ -9,9 +9,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import actions as A
-from . import scan
+from . import order, scan
 from . import text as T
-from .models import Item
+from .models import Blast, Item
 from .vocab import DATA, GROUP_OF, PLATFORM, REPO
 
 SOCIAL = "social-posts.md"
@@ -38,13 +38,13 @@ def insert(raw: str, at: int, level: int, heading: str, label: str, body: str) -
     raise A.Problem("That text would break the file apart")
 
 
-def free(s: Session, raw: str, path: str, parents: list[str], heading: str, platform: str) -> tuple[str, str]:
+def free(s: Session, raw: str, path: str, parents: list[str], heading: str, *platforms: str) -> tuple[str, str]:
     """A heading that isn't taken, and how it's written in the item's key."""
     taken, n = labels(raw), 1
     while True:
         h = heading if n == 1 else f"{heading} {n}"
         label = "/".join([*parents, h])
-        if label not in taken and not s.scalar(select(Item).where(Item.key == f"{path}#{label}@{platform}")):
+        if label not in taken and not s.scalar(select(Item).where(Item.key.in_([f"{path}#{label}@{p}" for p in platforms]))):
             return h, label
         n += 1
 
@@ -86,50 +86,87 @@ def split(s: Session, i: Item, body: str) -> None:
         A.set_link(s, i.id, x.id, "version_of", True)
 
 
-def add(s: Session, source: Item, platform: str, subject: str, body: str) -> Item:
-    """A new text for another platform. It takes over the source's issues, blasts and post priority."""
+def write(s: Session, folder: str, title: str, platforms: list[str], subject: str, body: str, numbers: list[int]) -> list[Item]:
+    """Puts a new text in this folder. Several platforms: they share it, under one heading. Returns a post for each."""
     subject, body = " ".join(subject.split()), body.replace("\r\n", "\n").strip()
-    if GROUP_OF[source.kind] != "written" or platform not in ("medium", "linkedin", "x", "bluesky"):
-        raise A.Problem("This can't have a version for that platform")
+    platforms = [p for p in ("linkedin", "x", "bluesky", "medium") if p in platforms] if set(platforms) <= {"linkedin", "x", "bluesky", "medium"} else []
+    if not platforms or ("medium" in platforms and len(platforms) > 1):
+        raise A.Problem("This can't have a version for that platform" if len(platforms) < 2 else "An article for Medium has a text of its own")
     if not body:
         raise A.Problem("The text is empty")
-    m = scan.manifest(source.folder)
+    m = scan.manifest(folder)
     own = entries(m)
     entry: dict = {}
-    if platform == "medium":
+    if platforms == ["medium"]:
         if not subject:
             raise A.Problem("An article needs a subject")
         names = (x for k in range(1, 99) for x in (("blog-post.md", "article.md", "medium-article.md") if k == 1 else (f"medium-{k}-article.md",)))
-        name = next(x for x in names if not (REPO / source.folder / x).exists() and x not in own)
-        path = f"{source.folder}/{name}"
+        name = next(x for x in names if not (REPO / folder / x).exists() and x not in own)
+        path = f"{folder}/{name}"
         text = f"# {subject}\n\n{body}\n"
         p = T.find_article(text)
         if text[p.start:p.end] != body:
             raise A.Problem("That text starts with a note, or ends with a checklist, which wouldn't be posted")
-        key, entry["platform"] = path, platform
+        keys, entry["platform"] = [path], "medium"
     else:
-        path = f"{source.folder}/{SOCIAL}"
-        raw = scan.read(path) if (REPO / path).exists() else f"# {source.title}: social posts\n"
-        heading, label = free(s, raw, path, [], PLATFORM[platform]["name"], platform)
+        path = f"{folder}/{SOCIAL}"
+        raw = scan.read(path) if (REPO / path).exists() else f"# {title}: social posts\n"
+        heading, label = free(s, raw, path, [], " / ".join(PLATFORM[p]["name"] for p in platforms), *platforms)
         text = insert(raw, len(raw), 2, heading, label, body)
-        name, key = f"{SOCIAL}#{label}", f"{path}#{label}@{platform}"
-    numbers = [x.issue_number for x in source.issues]
-    if numbers and numbers != scan.numbers(m.get("issues")):
+        name, keys = f"{SOCIAL}#{label}", [f"{path}#{label}@{p}" for p in platforms]
+    fresh = not (REPO / folder).exists()
+    (REPO / folder).mkdir(parents=True, exist_ok=True)
+    if fresh and numbers:
+        m["issues"] = numbers
+    elif numbers and numbers != scan.numbers(m.get("issues")):
         entry["issues"] = numbers
     if entry:
         own[name] = entry
-        scan.write_manifest(source.folder, m)
+    if entry or (fresh and numbers):
+        scan.write_manifest(folder, m if own else {k: v for k, v in m.items() if k != "items"})
+    if fresh:
+        scan.add_agents(folder)
     (REPO / path).write_text(text)
     reread(s)
-    i = s.scalar(select(Item).where(Item.key == key))
-    if not i:
+    found = {i.key: i for i in s.scalars(select(Item).where(Item.key.in_(keys)))}
+    if len(found) != len(keys):
         raise A.Problem(f"Saved in {path}, but it couldn't be read back as a post")
+    return [found[k] for k in keys]
+
+
+def add(s: Session, source: Item, platform: str, subject: str, body: str) -> Item:
+    """A new text for another platform. It takes over the source's issues, blasts and post priority."""
+    if GROUP_OF[source.kind] != "written":
+        raise A.Problem("This can't have a version for that platform")
+    [i] = write(s, source.folder, source.title, [platform], subject, body, [x.issue_number for x in source.issues])
     i.post_priority, i.post_priority_from = source.post_priority, source.post_priority_from
     A.set_link(s, i.id, source.id, "derived_from", True)
     for b in [x.blast for x in source.blasts]:
-        A.set_blast_items(s, b, [x.item_id for x in b.items if not x.item.missing] + [i.id])
+        join(s, b, [i])
     A.queue_post_labels(s, A.issues_of([i]))
     return i
+
+
+def join(s: Session, b: Blast, new: list[Item]) -> None:
+    A.set_blast_items(s, b, [x.item_id for x in b.items if not x.item.missing] + [i.id for i in new])
+
+
+def add_to_blast(s: Session, b: Blast, platforms: list[str], subject: str, body: str) -> list[Item]:
+    """A new post in a blast. It takes over the issues of the posts beside it, and the blast's post priority."""
+    here = [x.item for x in b.items if not x.item.missing]
+    folder, _ = A.home(b, A.new_parent(A.live(s), scan.Config.load()))
+    if not folder:
+        raise A.Problem("There's no place for a new folder. Add one such as posts/* to folders in your settings")
+    beside = [i for i in here if i.folder == folder and GROUP_OF[i.kind] == "written"]
+    numbers = [x.issue_number for x in beside[0].issues] if beside else list(dict.fromkeys(i.issues[0].issue_number for i in here if i.issues))
+    level = order.levels(s).get(b.id)
+    new = write(s, folder, b.name, platforms, subject, body, numbers)
+    if level:
+        for i in new:
+            i.post_priority, i.post_priority_from = int(level + 0.5), "blast"
+    join(s, b, new)
+    A.queue_post_labels(s, A.issues_of(new))
+    return new
 
 
 def remove(s: Session, i: Item) -> str:

@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
+from itertools import count as count_from
 from pathlib import Path
 
 from sqlalchemy import delete, func, select
@@ -55,6 +56,24 @@ def by_issue(items: list[Item]) -> dict[int, list[Item]]:
     return out
 
 
+def new_parent(items: list[Item], cfg: scan.Config) -> str | None:
+    """Where a new content folder goes: beside most of the written ones."""
+    parents = [p[:-2] for p in cfg.folders if p.endswith("/*") and p.count("*") == 1 and p not in cfg.video_folders]
+    n = Counter(str(Path(i.folder).parent) for i in items if GROUP_OF[i.kind] == "written")
+    return max(parents, key=lambda p: n[p], default=None)
+
+
+def home(b: Blast, parent: str | None) -> tuple[str | None, bool]:
+    """The folder for a new post of this blast, and whether it's still to be made. It's the one with most of its written posts."""
+    n = Counter(x.item.folder for x in b.items if not x.item.missing and GROUP_OF[x.item.kind] == "written")
+    if n:
+        return max(n, key=lambda f: n[f]), False
+    if parent is None:
+        return None, True
+    names = (b.slug if k == 1 else f"{b.slug}-{k}" for k in count_from(1))
+    return next(f"{parent}/{x}" for x in names if not (scan.REPO / parent / x).exists()), True
+
+
 def data(s: Session) -> dict:
     items = live(s)
     ids = {i.id for i in items}
@@ -71,6 +90,7 @@ def data(s: Session) -> dict:
     holds = by_issue(items)
     cover = unlinked.coverage(s, items, bool(GITHUB))
     linked_files = cover.pop("linked")
+    parent = new_parent(items, scan.Config.load())
     rows = []
     for i in items:
         numbers = [x.issue_number for x in i.issues]
@@ -89,7 +109,7 @@ def data(s: Session) -> dict:
     return {
         "items": rows, "issues": out_issues,
         "labels": [{"name": x.name, "color": x.color, "description": x.description, "group": group[x.name]} for x in labels if x.name != SET.hide_label and not x.name.startswith(("priority:", "effort:", PREFIX["post"]))],
-        "blasts": [{"id": b.id, "number": b.number, "slug": b.slug, "name": b.name, "description": b.description, "audience": b.audience, "project": b.project, "manual": b.manual, "items": [x.item_id for x in b.items if x.item_id in ids]} for b in s.scalars(select(Blast).order_by(Blast.name))],
+        "blasts": [{"id": b.id, "number": b.number, "slug": b.slug, "name": b.name, "description": b.description, "audience": b.audience, "project": b.project, "manual": b.manual, "folder": home(b, parent)[0], "items": [x.item_id for x in b.items if x.item_id in ids]} for b in s.scalars(select(Blast).order_by(Blast.name))],
         "coverage": {
             **cover,
             "ideas_without_content": [x["number"] for x in out_issues if x["state"] == "open" and not x["setup"] and not x["items"]],

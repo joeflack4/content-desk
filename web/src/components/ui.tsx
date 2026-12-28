@@ -3,10 +3,11 @@ import { createPortal } from 'react-dom';
 import { AUDIENCE_NAMES, AUDIENCES, LEVEL_NAMES, LEVELS, type Option } from '../logic/fields';
 import type { Audience, Label, Level } from '../types';
 
-const PATHS: Record<string, string> = {
+const PATHS = {
   full: 'M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3',
   side: 'M3 3h10v10H3zM9.5 3v10',
   close: 'M4 4l8 8M12 4l-8 8',
+  check: 'M3.5 8.5l3 3 6-7',
   down: 'M4 6l4 4 4-4',
   right: 'M6 4l4 4-4 4',
   up: 'M4 10l4-4 4 4',

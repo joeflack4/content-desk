@@ -84,11 +84,11 @@ def files(cfg: Config, only: list[str] | None = None) -> dict[str, tuple[str, in
     return out
 
 
-def add_agents() -> list[str]:
-    """Every content folder has an AGENTS.md that says where an agent finds its instructions."""
+def add_agents(only: str | None = None) -> list[str]:
+    """Every content folder has an AGENTS.md that says where an agent finds its instructions. `only`: just this one."""
     cfg = Config.load()
     text = (REPO / cfg.agents_file).read_text() if cfg.agents_file else "".join(f"Read `{g}`, from the root of this repo.\n" for g in cfg.guides[:1])
-    new = [f for f in sorted({v[0] for v in files(cfg).values() if v[0]}) if not (REPO / f / "AGENTS.md").exists()]
+    new = [f for f in ([only] if only else sorted({v[0] for v in files(cfg).values() if v[0]})) if not (REPO / f / "AGENTS.md").exists()]
     for f in new:
         (REPO / f / "AGENTS.md").write_text(text)
     return new
