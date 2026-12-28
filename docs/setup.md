@@ -128,8 +128,10 @@ uv run desk list --written  # most urgent first
 uv run desk link <post> 151 147
 uv run desk set <post> --status posted --url https://...      # <post>: its ID, or a part of its path
 uv run desk set <post> --audience devs                        # or users
-uv run desk blast "Feature A" <post> <post> --audience users
+uv run desk blast "Feature A" <post> <post> --audience users --priority 2     # the priority of its posts
 ```
+
+Scripts and agents: change things with these commands or with the API (listed in `web/src/types.ts`), never in the database itself. Only then do IDs, the manual order and `planning.json` stay right.
 
 Any part of a post's name that fits only one post will do.
 

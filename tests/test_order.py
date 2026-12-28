@@ -5,9 +5,9 @@ import pytest
 from conftest import REPO, write
 from fastapi.testclient import TestClient
 
-from desk import backup, db, order, planning, sync
+from desk import backup, cli, db, order, planning, sync
 from desk.api import app
-from desk.models import Item
+from desk.models import Blast, Item
 
 
 def client():
@@ -73,7 +73,7 @@ def test_the_first_order_comes_from_the_priority_then_from_the_database(c):
         blast(c, name, *of)
     with db.session() as s:                       # as after the update that adds the column
         for b in order.arrange(s):
-            b.manual, b.waiting = None, False
+            b.manual, b.waiting, b.new_until, b.placed_for = None, False, None, None
         planning.PATH.write_text(json.dumps({k: v for k, v in json.loads(planning.PATH.read_text()).items() if k != "manual_order"}))
     with client() as fresh:
         assert now(fresh) == ["b", "e", "a", "c", "d", "none"]
@@ -130,7 +130,112 @@ def test_a_blast_without_a_priority_waits_for_its_place(c):
         c.put(f"/api/blasts/{id_}/items", json={"items": [item(c, 3)]})
     assert now(c) == ["two", "l2", "l3", "one", "l4"]                 # the one that was moved by hand stays
     c.post("/api/priority", json={"target": "blasts", "ids": [one], "which": "post", "level": 1})
-    assert now(c) == ["two", "l2", "l3", "one", "l4"]                 # it has its place now: priorities don't move it
+    assert now(c) == ["two", "l3", "one", "l2", "l4"]                 # still new, so it moves along. l3 holds the same post
+
+
+def old(name=None):
+    """Its first day is over."""
+    with db.session() as s:
+        for b in s.query(Blast):
+            if b.new_until and name in (None, b.name):
+                b.new_until = "2020-01-01T00:00:00Z"
+        planning.save(s)
+
+
+def level(c, level, *ids, target="items"):
+    r = c.post("/api/priority", json={"target": target, "ids": list(ids), "which": "post", "level": level})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_a_priority_that_is_set_after_making_the_blast_still_counts(c):
+    """What happened on 2026-12-28: posts got 4 from their issue, the blast was made, then the posts were set to 1 one by one."""
+    for n in (1, 2, 4):
+        blast(c, f"l{n}", n)
+    old()
+    id_ = blast(c, "new", 5, 6)
+    assert now(c) == ["l1", "l2", "l4", "new"]
+    level(c, 1, item(c, 5))
+    assert now(c) == ["l1", "l2", "new", "l4"]                        # 1 and 6: 3.5
+    level(c, 1, item(c, 6))
+    assert now(c) == ["l1", "new", "l2", "l4"]
+    level(c, 4, id_, target="blasts")
+    assert now(c) == ["l1", "l2", "l4", "new"]
+    assert json.loads(planning.PATH.read_text())["manual_order"] == ["l1", "l2", "l4", "new"]
+
+
+def test_after_its_first_day_a_priority_moves_nothing(c):
+    for n in (2, 3, 4):
+        blast(c, f"l{n}", n)
+    old()
+    assert "new_until" not in planning.PATH.read_text()
+    level(c, 1, item(c, 4))
+    assert now(c) == ["l2", "l3", "l4"]
+
+
+def test_a_new_blast_that_you_moved_stays(c):
+    for n in (2, 3, 4):
+        blast(c, f"l{n}", n)
+    move(c, "l4", 2)
+    level(c, 1, item(c, 4))
+    assert now(c) == ["l2", "l4", "l3"]
+
+
+def test_a_new_blast_doesnt_undo_your_moves_of_others(c):
+    for name in "abc":
+        blast(c, name, 3)
+    old("a")
+    move(c, "a", 3)
+    sync.run()
+    c.patch(f"/api/blasts/{seen(c)[0]}", json={"description": "changed"})
+    assert now(c) == ["b", "c", "a"]
+
+
+def test_a_blast_can_be_made_with_its_priority(c):
+    blast(c, "l2", 2)
+    r = c.post("/api/blasts", json={"name": "urgent", "items": [item(c, 5), item(c, 6)], "post_priority": 1})
+    assert r.status_code == 200 and now(c) == ["urgent", "l2"]
+    assert {i["post_priority"] for i in r.json()["data"]["items"] if i["id"] in (item(c, 5), item(c, 6))} == {1}
+    assert c.post("/api/blasts", json={"name": "x", "post_priority": 9}).status_code == 422
+
+
+def desk(monkeypatch, *args):
+    monkeypatch.setattr("sys.argv", ["desk", *args])
+    try:
+        cli.main()
+    except SystemExit as e:
+        assert not e.code, e.code
+
+
+def test_the_command_line_places_blasts_too(c, monkeypatch):
+    for n in (1, 2, 4):
+        blast(c, f"l{n}", n)
+    old()
+    desk(monkeypatch, "blast", "new", "posts/p5/blog-post.md", "posts/p6/blog-post.md")
+    assert now(c) == ["l1", "l2", "l4", "new"]
+    for n in (5, 6):
+        desk(monkeypatch, "set", f"posts/p{n}/blog-post.md", "--priority", "1")
+    assert now(c) == ["l1", "new", "l2", "l4"]
+    desk(monkeypatch, "blast", "at once", "posts/p3/blog-post.md", "--priority", "1")
+    assert now(c) == ["l1", "new", "at once", "l2", "l4"]
+    desk(monkeypatch, "blast", "at once", "posts/p3/blog-post.md", "--priority", "6")
+    assert now(c) == ["l1", "new", "l2", "l4", "at once"]
+
+
+def test_a_new_blast_is_still_new_in_another_database(c):
+    for n in (1, 2, 4):
+        blast(c, f"l{n}", n)
+    old()
+    blast(c, "new", 6)
+    db._engine.dispose()
+    db._engine = None
+    for f in db.DATA.glob("content.db*"):
+        f.unlink()
+    db.migrate()
+    sync.run()
+    assert now(c) == ["l1", "l2", "l4", "new"]
+    level(c, 1, item(c, 6))
+    assert now(c) == ["l1", "new", "l2", "l4"]
 
 
 def test_dragged_blasts_dont_pull_new_ones_along():

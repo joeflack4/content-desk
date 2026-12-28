@@ -246,3 +246,22 @@ test('an opened blast can be dropped on, and dragged', async ({ page, request })
   await drag(page, 'Larger text', 'Offline maps', 'top');
   await expect.poll(async () => (await names(request)).slice(0, 2)).toEqual(['Larger text', 'Offline maps']);
 });
+
+test('a new blast moves to its place when it gets its priority on the page', async ({ page, request }) => {
+  const { items } = await (await request.get('/api/data')).json() as Data;
+  const loose = items.find((i) => !i.blasts.length)!;
+  const before = loose.post_priority;
+  try {
+    await request.post('/api/priority', { headers: json, data: { target: 'items', ids: [loose.id], which: 'post', level: 6 } });
+    await request.post('/api/blasts', { headers: json, data: { name: 'Brand new', items: [loose.id] } });
+    await page.reload();
+    await button(page).click();
+    expect(await onScreen(page)).toEqual([...FIRST, 'Brand new']);
+    await row(page, 'Brand new').getByRole('button', { name: /^Post priority of blast/ }).click();
+    await page.getByRole('menuitemradio', { name: /very high/i }).click();
+    await expect(row(page, 'Brand new').locator('td.c-manual .cell-btn')).toHaveText('2');       // after the other one with 1
+    expect(await names(request)).toEqual([FIRST[0], 'Brand new', ...FIRST.slice(1)]);
+  } finally {
+    await request.post('/api/priority', { headers: json, data: { target: 'items', ids: [loose.id], which: 'post', level: before } });
+  }
+});

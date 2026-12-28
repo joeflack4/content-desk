@@ -70,7 +70,7 @@ def dump(s: Session) -> str:
         if d or not i.missing:
             items[i.key] = {"id": i.number, **d}
     issues = {str(n): p for n, p in s.execute(select(Issue.number, Issue.post_priority).where(Issue.post_priority.is_not(None)).order_by(Issue.number))}
-    blasts = [{"id": b.number, "slug": b.slug, "name": b.name, "description": b.description, **{f: v for f in ("audience", "project", "waiting") if (v := getattr(b, f))}, "items": [x.item.key for x in b.items]} for b in s.scalars(select(Blast).order_by(Blast.slug))]
+    blasts = [{"id": b.number, "slug": b.slug, "name": b.name, "description": b.description, **{f: v for f in ("audience", "project", "waiting", "new_until") if (v := getattr(b, f))}, "items": [x.item.key for x in b.items]} for b in s.scalars(select(Blast).order_by(Blast.slug))]
     in_order = s.scalars(select(Blast.slug).where(Blast.manual.is_not(None)).order_by(Blast.manual))
     key = dict(s.execute(select(Item.id, Item.key)).all())
     links = sorted([key[l.from_id], l.kind, key[l.to_id]] for l in s.scalars(select(ItemLink)))
@@ -126,7 +126,7 @@ def load(s: Session) -> bool:
     for b in d["blasts"]:
         row = have.get(b["slug"]) or Blast(slug=b["slug"])
         row.name, row.description, row.audience, row.project = b["name"], b["description"], b.get("audience"), b.get("project")
-        row.waiting = b.get("waiting", False)
+        row.waiting, row.new_until = b.get("waiting", False), b.get("new_until")
         s.add(row)
         have[b["slug"]] = row
         row.items = []

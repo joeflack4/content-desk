@@ -425,13 +425,15 @@ def slugify(s: Session, name: str) -> str:
     return slug
 
 
-def add_blast(s: Session, name: str, description: str = "", items: list[int] | None = None, audience: str | None = None, project: str | None = None) -> Blast:
+def add_blast(s: Session, name: str, description: str = "", items: list[int] | None = None, audience: str | None = None, project: str | None = None, post_priority: int | None = None) -> Blast:
     if not name.strip():
         raise Problem("A blast needs a name")
     b = Blast(slug=slugify(s, name), name=name.strip(), description=description.strip(), audience=audience and known_audience(audience), project=(project or "").strip() or None)
     s.add(b)
     s.flush()
     set_blast_items(s, b, items or [])
+    if post_priority:
+        set_priority(s, "blasts", [b.id], "post", post_priority)
     return b
 
 

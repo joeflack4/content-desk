@@ -154,6 +154,7 @@ class NewBlast(BaseModel):
     items: list[int] = []
     audience: str | None = None
     project: str | None = None
+    post_priority: int | None = Field(None, ge=1, le=6)     # of all its posts
 
 
 class BlastChange(BaseModel):
@@ -274,7 +275,7 @@ def put_issues(id_: int, b: Issues):
 
 @app.post("/api/blasts")
 def post_blast(b: NewBlast):
-    return change(lambda s: {"id": A.add_blast(s, b.name, b.description, b.items, b.audience, b.project).id})
+    return change(lambda s: {"id": A.add_blast(s, b.name, b.description, b.items, b.audience, b.project, b.post_priority).id})
 
 
 @app.patch("/api/blasts/{id_}")
