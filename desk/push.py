@@ -7,12 +7,11 @@ import time
 
 from sqlalchemy import select
 
-from . import db, github
+from . import db, github, space
 from .models import Issue, Label, LabelChange
 from .vocab import LEVELS, PREFIX
 
 BATCH = 10        # issues in a call. GitHub stops a call after 10 seconds
-TALKING = threading.Lock()   # one conversation with GitHub at a time
 
 
 def ids(s, refresh: bool = False) -> dict:
@@ -55,7 +54,7 @@ def plan(s, changes: list[LabelChange], g: dict) -> list[dict]:
 def push() -> tuple[int, str | None]:
     """Sends everything that waits. Returns how many issues changed, and what went wrong."""
     done = 0
-    with TALKING:
+    with space.current().talking:
         try:
             while True:
                 with db.session() as s:

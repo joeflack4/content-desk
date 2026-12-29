@@ -1,0 +1,88 @@
+# Puts the web version online. Started by hand: gh workflow run deploy.yml
+# All tests run first, and only here: CI minutes are limited. See AGENTS.md.
+name: Deploy
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: {group: deploy, cancel-in-progress: false}
+jobs:
+  server:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env: {POSTGRES_HOST_AUTH_METHOD: trust}
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    env: {TEST_DATABASE_URL: "postgresql://postgres@localhost:5432/postgres"}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync -q --all-groups --all-extras
+      - run: uv run pytest -q
+  page:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env: {POSTGRES_HOST_AUTH_METHOD: trust}
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    env: {TEST_DATABASE_URL: "postgresql://postgres@localhost:5432/postgres"}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json}
+      - run: uv sync -q --all-groups --all-extras
+      - run: npm ci
+        working-directory: web
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: web
+      - run: npm test && npm run build
+        working-directory: web
+      - run: npx playwright install --with-deps --only-shell chromium
+        working-directory: web
+      - run: npm run e2e && npm run e2e-web
+        working-directory: web
+  deploy:
+    needs: [server, page]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {contents: read, id-token: write}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_AS }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      # Google builds the Dockerfile. The app has its own sign-in, so the address is open
+      - name: Deploy
+        env:
+          SECRETS: ${{ vars.APP_SECRETS }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          P: ${{ vars.GCP_PROJECT }}
+        run: |
+          set -euo pipefail
+          gcloud run deploy content-desk --source . --project "$P" --region "${{ vars.GCP_REGION }}" \
+            --build-service-account "projects/$P/serviceAccounts/${{ vars.GCP_BUILD_AS }}" --service-account "${{ vars.GCP_RUN_AS }}" \
+            --no-invoker-iam-check --min-instances 0 --max-instances 1 --concurrency 40 --cpu 1 --memory 512Mi --timeout 120 \
+            --set-env-vars "^|^APP_URL=${{ vars.APP_URL }}|MAIL_FROM=$MAIL_FROM" --set-secrets "$SECRETS" --quiet
+      - name: Look at the live app
+        run: |
+          set -euo pipefail
+          for i in 1 2 3 4 5 6; do curl -sf "$URL/api/health" && break || sleep 5; done
+          curl -sf "$URL/api/health" >/dev/null
+          curl -sI "$URL/" | grep -i "content-security-policy" >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$URL/api/data")" = 401
+        env:
+          URL: ${{ vars.APP_URL }}

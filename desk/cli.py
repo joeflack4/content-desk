@@ -10,9 +10,9 @@ import webbrowser
 from sqlalchemy import select
 
 from . import actions as A
-from . import db, planning, push, scan, settings, sync
+from . import db, planning, push, scan, settings, space, sync
 from .models import Blast, Item
-from .vocab import AUDIENCES, LEVEL_NAMES, STATUSES, offline
+from .vocab import AUDIENCES, LEVEL_NAMES, STATUSES
 
 
 def find(s, key: str) -> Item:
@@ -82,6 +82,7 @@ def main() -> None:
     c.add_argument("--commit", action="store_true", help="commit planning.json and push it, a few minutes after a change")
     c.add_argument("--sync-minutes", type=float, default=30, help="read what's new this often. 0: only with the Sync button")
     a = p.parse_args()
+    space.local()              # without a content folder, it says what to do
 
     if a.cmd == "serve":
         import uvicorn
@@ -102,9 +103,9 @@ def main() -> None:
     try:
         code = 0
         if a.cmd == "sync":
-            r = sync.run(a.force, a.offline or offline())
+            r = sync.run(a.force, a.offline or space.current().offline)
             print(sync.message(r))
-            if a.push and not offline():
+            if a.push and not space.current().offline:
                 n, error = push.push()
                 print(f"{A.count(n, 'issue')} updated on GitHub" + (f". {error}" if error else ""))
             with db.session() as s:
@@ -114,7 +115,7 @@ def main() -> None:
             with db.session() as s:
                 code = 1 if report(s, a.all) else 0
         elif a.cmd == "push":
-            if offline():
+            if space.current().offline:
                 raise A.Problem("GitHub isn't set up, or is switched off for this run")
             n, error = push.push()
             print(f"{A.count(n, 'issue')} updated on GitHub" + (f". {error}" if error else ""))

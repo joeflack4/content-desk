@@ -37,6 +37,8 @@ export interface Api {
   refresh(id: number, blast: number | null): WithData;
   uncommitted(id: number, blast: number | null): Promise<Uncommitted>;
   commit(id: number, blast: number | null, paths: string[]): WithData<{ message: string }>;
+  /** Web only: these files are again as they are on GitHub. */
+  discard(paths: string[]): WithData;
   getChat(id: number, blast: number | null): Promise<ChatView>;
   ask(id: number, blast: number | null, text: string): Promise<ChatView>;
   /** Calls `grow` each time the answer grows, then `end`. Returns a way to stop looking. */
@@ -46,19 +48,20 @@ export interface Api {
   undoChat(key: string, change: string): WithData<{ messages: ChatMessage[] }>;
 }
 
-async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+export async function call<T>(method: string, url: string, body?: unknown, team: number | null = null, keepalive = false): Promise<T> {
   let res: Response;
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (team !== null) headers['X-Team'] = String(team);
   try {
-    res = await fetch(url, {
-      method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), keepalive });
   } catch {
-    throw new ApiError(0, 'Cannot reach Content Desk. Is it still running?');
+    throw new ApiError(0, team === null ? 'Cannot reach Content Desk. Is it still running?' : 'Cannot reach Content Desk. Check your connection.');
   }
   if (!res.ok) {
     const detail = await res.json().then((j: { detail?: unknown }) => j.detail).catch(() => null);
+    // Signed out elsewhere, or out of the team: the web version looks again who you are.
+    if (team !== null && (res.status === 401 || detail === 'No such team')) window.dispatchEvent(new Event('desk:signedout'));
     throw new ApiError(res.status, typeof detail === 'string' ? detail : `The request failed (${res.status}).`);
   }
   return res.json() as Promise<T>;
@@ -66,43 +69,55 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 
 const withBlast = (blast: number | null, first: string) => (blast === null ? '' : `${first}blast=${blast}`);
 
-export const realApi: Api = {
-  getData: () => call('GET', '/api/data'),
-  getText: (id) => call('GET', `/api/items/${id}/text`),
-  postPrompt: (id) => call('GET', `/api/items/${id}/prompt`),
-  blastPrompt: (id) => call('GET', `/api/blasts/${id}/prompt`),
-  saveText: (id, body) => call('PUT', `/api/items/${id}/text`, body),
-  addVersion: (id, version) => call('POST', `/api/items/${id}/versions`, version),
-  deleteItem: (id) => call('DELETE', `/api/items/${id}`),
-  priority: (change) => call('POST', '/api/priority', change),
-  undo: (undo) => call('POST', '/api/undo', { undo }),
-  patchItems: (patch) => call('PATCH', '/api/items', patch),
-  setTitle: (id, title) => call('PUT', `/api/items/${id}/title`, { title }),
-  setItemIssues: (id, issues) => call('PUT', `/api/items/${id}/issues`, { issues }),
-  createBlast: (blast) => call('POST', '/api/blasts', blast),
-  patchBlast: (id, patch) => call('PATCH', `/api/blasts/${id}`, patch),
-  setBlastItems: (id, items) => call('PUT', `/api/blasts/${id}/items`, { items }),
-  moveBlast: (id, to, seen) => call('POST', `/api/blasts/${id}/move`, { to, seen }),
-  addPost: (id, post) => call('POST', `/api/blasts/${id}/posts`, post),
-  deleteBlast: (id) => call('DELETE', `/api/blasts/${id}`),
-  settle: (change) => call('POST', '/api/unlinked', change),
-  addLink: (link) => call('POST', '/api/links', link),
-  removeLink: (link) => call('DELETE', '/api/links', link),
-  sync: (force) => call('POST', '/api/sync', { force }),
-  push: () => call('POST', '/api/github/push'),
-  fileUrl: (path) => (path.startsWith('/api/') ? path : `/api/file?path=${encodeURIComponent(path)}`),
-  refresh: (id, blast) => call('POST', `/api/items/${id}/refresh${withBlast(blast, '?')}`, {}),
-  uncommitted: (id, blast) => call('GET', `/api/items/${id}/uncommitted${withBlast(blast, '?')}`),
-  commit: (id, blast, paths) => call('POST', `/api/items/${id}/commit${withBlast(blast, '?')}`, { paths }),
-  getChat: (id, blast) => call('GET', `/api/chat?item=${id}${withBlast(blast, '&')}`),
-  ask: (id, blast, text) => call('POST', '/api/chat', { item: id, blast, text }),
-  watch: (key, grow, end) => {
-    const source = new EventSource(`/api/chat/${key}/live`);     // connects again by itself
-    source.onmessage = (e) => grow(JSON.parse(e.data as string) as ChatMessage);
-    source.addEventListener('end', () => { source.close(); end(); });
-    return () => source.close();
-  },
-  stopChat: (key) => call('POST', '/api/chat/stop', { key }),
-  newChat: (key) => call('POST', '/api/chat/new', { key }),
-  undoChat: (key, change) => call('POST', '/api/chat/undo', { key, change }),
-};
+/** The calls of one team's app. It holds its team, so that a change still on its way can't land in the next one. Local: null.
+    `changed`: called after each call that isn't a read, also one that failed. */
+export function makeApi(team: number | null, changed?: () => void): Api {
+  const send = <T,>(method: string) => (url: string, body?: unknown) => {
+    const done = call<T>(method, url, body, team);
+    return method === 'GET' || !changed ? done : done.finally(changed);
+  };
+  const [GET, POST, PUT, PATCH, DELETE] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => send<any>(m));
+  return {
+    getData: () => GET('/api/data'),
+    getText: (id) => GET(`/api/items/${id}/text`),
+    postPrompt: (id) => GET(`/api/items/${id}/prompt`),
+    blastPrompt: (id) => GET(`/api/blasts/${id}/prompt`),
+    saveText: (id, body) => PUT(`/api/items/${id}/text`, body),
+    addVersion: (id, version) => POST(`/api/items/${id}/versions`, version),
+    deleteItem: (id) => DELETE(`/api/items/${id}`),
+    priority: (change) => POST('/api/priority', change),
+    undo: (undo) => POST('/api/undo', { undo }),
+    patchItems: (patch) => PATCH('/api/items', patch),
+    setTitle: (id, title) => PUT(`/api/items/${id}/title`, { title }),
+    setItemIssues: (id, issues) => PUT(`/api/items/${id}/issues`, { issues }),
+    createBlast: (blast) => POST('/api/blasts', blast),
+    patchBlast: (id, patch) => PATCH(`/api/blasts/${id}`, patch),
+    setBlastItems: (id, items) => PUT(`/api/blasts/${id}/items`, { items }),
+    moveBlast: (id, to, seen) => POST(`/api/blasts/${id}/move`, { to, seen }),
+    addPost: (id, post) => POST(`/api/blasts/${id}/posts`, post),
+    deleteBlast: (id) => DELETE(`/api/blasts/${id}`),
+    settle: (change) => POST('/api/unlinked', change),
+    addLink: (link) => POST('/api/links', link),
+    removeLink: (link) => DELETE('/api/links', link),
+    sync: (force) => POST('/api/sync', { force }),
+    push: () => POST('/api/github/push'),
+    fileUrl: (path) => (path.startsWith('/api/') ? path : `/api/file?path=${encodeURIComponent(path)}`),
+    refresh: (id, blast) => POST(`/api/items/${id}/refresh${withBlast(blast, '?')}`, {}),
+    uncommitted: (id, blast) => GET(`/api/items/${id}/uncommitted${withBlast(blast, '?')}`),
+    commit: (id, blast, paths) => POST(`/api/items/${id}/commit${withBlast(blast, '?')}`, { paths }),
+    discard: (paths) => POST('/api/files/discard', { paths }),
+    getChat: (id, blast) => GET(`/api/chat?item=${id}${withBlast(blast, '&')}`),
+    ask: (id, blast, text) => POST('/api/chat', { item: id, blast, text }),
+    watch: (key, grow, end) => {
+      const source = new EventSource(`/api/chat/${key}/live`);     // connects again by itself
+      source.onmessage = (e) => grow(JSON.parse(e.data as string) as ChatMessage);
+      source.addEventListener('end', () => { source.close(); end(); });
+      return () => source.close();
+    },
+    stopChat: (key) => POST('/api/chat/stop', { key }),
+    newChat: (key) => POST('/api/chat/new', { key }),
+    undoChat: (key, change) => POST('/api/chat/undo', { key, change }),
+  };
+}
+
+export const realApi = makeApi(null);

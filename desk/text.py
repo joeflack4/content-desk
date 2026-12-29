@@ -4,17 +4,23 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 
-from .vocab import PLATFORM, SET
+from . import space
+from .vocab import PLATFORM
 
 NAMES = {"linkedin": r"\blinkedin\b", "x": r"\bx\b|\btwitter\b", "bluesky": r"\bbluesky\b", "medium": r"\bmedium\b"}
-ME = "|".join(["todo", *([re.escape(SET.name)] if SET.name else [])])
-GAP = re.compile(rf"\[(?:(?:{ME})\b[^\]]*|[^\]\n]{{0,40}}\blink\b[^\]\n]*)\](?!\()", re.I)
-# Parts of an article's file that are for you, not for readers.
-TAIL = re.compile(rf"^(before (publishing|posting)|notes for (?:me|{ME})|publishing checklist)\b", re.I)
 NOTE = re.compile(r"not (yet )?(published|posted)", re.I)
 FENCE = re.compile(r"^(```|~~~)")
 URL = re.compile(r"https?://[^\s)\]>]+|(?<![\w@.])(?:[\w-]+\.)+(?:com|dev|org|io|net|app)(?:/[^\s)\]>]*)?")
+
+
+@lru_cache
+def marks(name: str) -> tuple[re.Pattern, re.Pattern]:
+    """What says that something is missing, and which parts of an article's file are for you, not for readers."""
+    me = "|".join(["todo", *([re.escape(name)] if name else [])])
+    return (re.compile(rf"\[(?:(?:{me})\b[^\]]*|[^\]\n]{{0,40}}\blink\b[^\]\n]*)\](?!\()", re.I),
+            re.compile(rf"^(before (publishing|posting)|notes for (?:me|{me})|publishing checklist)\b", re.I))
 
 
 @dataclass
@@ -98,11 +104,11 @@ def find_post(raw: str, start: int, end: int) -> Piece:
 
 
 def find_article(raw: str) -> Piece:
-    S = sections(raw)
+    S, tail = sections(raw), marks(space.current().settings.name)[1]
     head = S[0] if S and S[0].level == 1 else None
     start, end, notes = (head.start if head else 0), len(raw), []
     for s in S[1:]:
-        if s.level == 2 and TAIL.match(s.heading):
+        if s.level == 2 and tail.match(s.heading):
             end = s.line
             notes.append(raw[s.line:].strip())
             break
@@ -145,4 +151,4 @@ def measure(text: str, platform: str, thread: bool) -> dict:
     limit = PLATFORM[platform]["limit"]
     parts = thread_parts(text) if thread else [text]
     return {"words": len(re.findall(r"\b[\w'’-]+\b", text)), "chars": length(text, platform),
-            "over_limit": bool(limit) and any(length(p, platform) > limit for p in parts), "gaps": GAP.findall(text)}
+            "over_limit": bool(limit) and any(length(p, platform) > limit for p in parts), "gaps": marks(space.current().settings.name)[0].findall(text)}

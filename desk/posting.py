@@ -5,13 +5,13 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 from sqlalchemy.orm import Session
 
 from . import actions as A
+from . import space
 from .models import Blast, Item
-from .vocab import GROUP_OF, PLATFORM, REPO, SET
+from .vocab import GROUP_OF, PLATFORM
 
 START = "Start a sub-session with the latest Opus model, and have it handle all of this:"
 STOP = "Stop before the last button ({buttons}). I check the screen, and click it myself."
@@ -56,11 +56,6 @@ def fill(template: str, **words: object) -> str:
     return re.sub(r"\{(\w+)\}", lambda m: str(words.get(m[1], m[0])), template).strip() + "\n"
 
 
-def folder() -> str:
-    home = Path.home()
-    return f"~/{REPO.relative_to(home)}" if REPO.is_relative_to(home) else str(REPO)
-
-
 def no_post(i: Item) -> str | None:
     """Why there's nothing to post here. The page says the same: web/src/logic/posting.ts."""
     if i.kind == "clip":
@@ -81,8 +76,9 @@ def for_post(s: Session, i: Item) -> str:
         if GROUP_OF[i.kind] != "video":
             raise A.Problem("There's no text yet")
         body = "(There's no description yet. Ask me for one.)"
-    name, skill = PLATFORM[i.platform]["name"], SET.posting["skills"].get(i.platform)
-    return fill(SET.posting["post"] or POST, how=f"Use the skill {skill} for the post with ID {i.number}." if skill else BY_HAND.format(platform=name), skill=skill or "", folder=folder(),
+    mine = space.current().settings.posting
+    name, skill = PLATFORM[i.platform]["name"], mine["skills"].get(i.platform)
+    return fill(mine["post"] or POST, how=f"Use the skill {skill} for the post with ID {i.number}." if skill else BY_HAND.format(platform=name), skill=skill or "", folder=space.current().place,
                 title=i.title, platform=name, id=i.number, key=i.key, text=(f"{t['subject']}\n\n" if t["subject"] else "") + body)
 
 
@@ -90,6 +86,7 @@ def for_blast(b: Blast) -> str:
     posts = [x.item for x in b.items if not x.item.missing and not no_post(x.item)]
     if not posts:
         raise A.Problem("Nothing is left to post in this blast")
-    skill = SET.posting["skills"].get("all")
-    return fill(SET.posting["blast"] or BLAST, how=f"Use the skill {skill} for the blast with ID {b.number}." if skill else BY_HAND_ALL, skill=skill or "", folder=folder(), name=b.name, id=b.number,
+    mine = space.current().settings.posting
+    skill = mine["skills"].get("all")
+    return fill(mine["blast"] or BLAST, how=f"Use the skill {skill} for the blast with ID {b.number}." if skill else BY_HAND_ALL, skill=skill or "", folder=space.current().place, name=b.name, id=b.number,
                 posts="\n".join(f"{n}. {PLATFORM[i.platform]['name']}: \"{i.title}\", ID {i.number}, key {i.key}" for n, i in enumerate(posts, 1)))

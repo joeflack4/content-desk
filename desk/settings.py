@@ -83,7 +83,11 @@ class Settings:
     @classmethod
     def read(cls, repo: Path) -> "Settings":
         path = repo / FOLDER / "config.yml"
-        d = (yaml.safe_load(path.read_text()) if path.exists() else None) or {}
+        return cls.parse(path.read_text() if path.exists() else "", path)
+
+    @classmethod
+    def parse(cls, text: str, path: Path) -> "Settings":
+        d = yaml.safe_load(text) or {}
         if unknown := set(d) - {f.name for f in fields(cls)}:
             raise SystemExit(f"{path}: unknown setting {', '.join(sorted(unknown))}")
         s = cls(**{k: v for k, v in d.items() if v is not None})

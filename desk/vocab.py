@@ -1,17 +1,6 @@
 """Words the whole app shares: priority levels, platforms, statuses."""
 from __future__ import annotations
 
-import os
-
-from . import settings
-
-APP = settings.APP
-REPO = settings.content_folder()
-DATA = settings.data_folder()
-SET = settings.Settings.read(REPO)
-GITHUB = SET.github
-NAME = SET.name or "the author"
-
 # 1 is the most urgent. The words are the ones GitHub's labels use.
 LEVELS = {1: "very-high", 2: "high", 3: "mid-high", 4: "mid", 5: "mid-low", 6: "low"}
 LEVEL_NAMES = {1: "very high", 2: "high", 3: "medium high", 4: "medium", 5: "medium low", 6: "low"}
@@ -32,13 +21,6 @@ STATUSES = ["draft", "ready", "unlisted", "posted", "parked"]
 AUDIENCES = {"users": "Users", "devs": "Devs / Employers"}
 LINK_KINDS = ["derived_from", "promotes", "same_text", "version_of"]
 GROUP_OF = {"article": "written", "post": "written", "thread": "written", "video": "video", "short": "video", "clip": "clip"}
-
-
-EXAMPLE = os.environ.get("DESK_ISSUES")     # the demo: a file that stands in for GitHub
-
-
-def offline() -> bool:
-    return not GITHUB or bool(os.environ.get("DESK_NO_GITHUB"))
 
 
 def level_from(labels: list[str], which: str) -> int | None:

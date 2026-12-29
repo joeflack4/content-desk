@@ -158,7 +158,7 @@ export function createMockApi(): Api {
       id, has_subject: item.platform === 'medium' || item.platform === 'youtube', subject: t.subject, body: t.body,
       notes: item.group === 'written' ? '*Ready to read, not posted. Needs a yes on the final text.*' : '',
       script: item.group === 'video' ? 'Narrator: This is the app.\nNarrator: Here is what changed.' : null,
-      hash: `v${t.version}`, shared_with: id % 17 === 0 ? [id - 1] : [], previews: [],
+      hash: `v${t.version}`, shared_with: id % 17 === 0 ? [id - 1] : [], previews: [], media: [],
     };
   };
   const setItems = (ids: number[], change: (i: Item) => Partial<Item>) => {
@@ -223,6 +223,7 @@ export function createMockApi(): Api {
       paths.forEach((p) => open.delete(p));
       return reply({ message: `Committed and pushed ${paths.length} ${paths.length === 1 ? 'file' : 'files'}` });
     },
+    discard: async (paths) => { paths.forEach((p) => open.delete(p)); return reply({}); },
     getChat: async (id, blast) => (await wait(), chatView(id, blast)),
     ask: async (id, blast, text) => {
       await wait();

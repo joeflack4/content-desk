@@ -7,13 +7,11 @@ from collections import defaultdict
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import db, order
+from . import db, order, space
 from .models import Blast, BlastItem, Issue, Item, ItemLink, Settled
 from .text import digest
-from .settings import FOLDER
-from .vocab import REPO
+from .space import PLAN
 
-PATH = REPO / FOLDER / "planning.json"
 FIELDS = ["post_priority", "post_priority_from", "status", "url", "posted_at", "audience"]
 KINDS = {"item": Item, "blast": Blast}
 
@@ -45,10 +43,13 @@ def fill(s: Session) -> None:
                 if i.audience:
                     folders[i.folder].add(i.audience)
     s.flush()
-    for b in s.scalars(select(Blast).where(Blast.audience.is_(None))):
-        found = set(s.scalars(select(Item.audience).join(BlastItem).where(BlastItem.blast_id == b.id)))
-        if len(found) == 1:
-            b.audience = next(iter(found))
+    if nobody := list(s.scalars(select(Blast).where(Blast.audience.is_(None)))):
+        found = defaultdict(set)
+        for blast, audience in s.execute(select(BlastItem.blast_id, Item.audience).join(Item)):
+            found[blast].add(audience)
+        for b in nobody:
+            if len(found[b.id]) == 1:
+                b.audience = next(iter(found[b.id]))
     s.flush()
 
 
@@ -64,15 +65,15 @@ def take(rows: dict, wanted: dict) -> None:
 
 
 def dump(s: Session) -> str:
-    items = {}
-    for i in s.scalars(select(Item).order_by(Item.key)):
+    items, rows = {}, list(s.scalars(select(Item).order_by(Item.key)))       # kept, so that the blasts below don't load them one by one
+    for i in rows:
         d = {f: getattr(i, f) for f in FIELDS if getattr(i, f) is not None and (f, getattr(i, f)) != ("status", "draft")}
         if d or not i.missing:
             items[i.key] = {"id": i.number, **d}
     issues = {str(n): p for n, p in s.execute(select(Issue.number, Issue.post_priority).where(Issue.post_priority.is_not(None)).order_by(Issue.number))}
     blasts = [{"id": b.number, "slug": b.slug, "name": b.name, "description": b.description, **{f: v for f in ("audience", "project", "waiting", "new_until") if (v := getattr(b, f))}, "items": [x.item.key for x in b.items]} for b in s.scalars(select(Blast).order_by(Blast.slug))]
     in_order = s.scalars(select(Blast.slug).where(Blast.manual.is_not(None)).order_by(Blast.manual))
-    key = dict(s.execute(select(Item.id, Item.key)).all())
+    key = {i.id: i.key for i in rows}
     links = sorted([key[l.from_id], l.kind, key[l.to_id]] for l in s.scalars(select(ItemLink)))
     settled = [[x.kind, x.key, *([x.issue] if x.issue else [])] for x in s.scalars(select(Settled).order_by(Settled.kind, Settled.key))]     # with an issue: linked, without: hidden
     line = lambda v: json.dumps(v, ensure_ascii=False)
@@ -91,17 +92,15 @@ def save(s: Session) -> None:
     fill(s)
     order.arrange(s)
     text = dump(s)
-    if digest(text) != db.get(s, "planning") or not PATH.exists():
-        PATH.parent.mkdir(exist_ok=True)
-        tmp = PATH.with_suffix(".tmp")
-        tmp.write_text(text)
-        tmp.replace(PATH)
+    files = space.current().files
+    if digest(text) != db.get(s, "planning") or not files.exists(PLAN):
+        files.write(PLAN, text, whole=True)
         db.put(s, "planning", digest(text))
 
 
 def load(s: Session) -> bool:
     """Takes over the file when something else changed it, such as a git pull."""
-    text = PATH.read_text() if PATH.exists() else ""
+    text = space.current().files.get(PLAN) or ""
     if not text or digest(text) == db.get(s, "planning"):
         return False
     d = json.loads(text)

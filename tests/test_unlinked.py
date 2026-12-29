@@ -1,9 +1,9 @@
 import json
 
-from conftest import write
+from conftest import PLAN, new_database, write
 from fastapi.testclient import TestClient
 
-from desk import backup, db, planning, sync
+from desk import backup, db, sync
 from desk.api import app
 from desk.models import File, Settled
 
@@ -54,11 +54,7 @@ def test_hiding_and_showing_again(gh):
         assert len(d["unknown_issues"]) == len(before["unknown_issues"]) - 1
         assert {(x["kind"], x["title"]) for x in d["settled"]} == {("file", "loose/a.md"), ("post", post["title"]), ("link", f"{wrong['key']} #99")}
         # It lasts: after a sync, and in a new database.
-        db._engine.dispose()
-        db._engine = None
-        for f in db.DATA.glob("content.db*"):
-            f.unlink()
-        db.migrate()
+        new_database()
         sync.run(force=True)
         now = cover(c)
         assert paths(now) == ["loose/b.md"] and now["unlinked_items"] == []
@@ -94,7 +90,7 @@ def test_linking_files_to_an_issue(gh):
         assert settle(c, "link", ("file", "loose/a.md"), issue=77).status_code == 400
         assert settle(c, "link", ("post", "x"), issue=1).status_code == 400
         assert settle(c, "hide", ("else", "x")).status_code == 400 and settle(c, "hide").status_code == 400
-    assert json.loads(planning.PATH.read_text())["unlinked"] == [["file", "loose/b.md", 2], ["folder", "loose", 1]]
+    assert json.loads(PLAN.read_text())["unlinked"] == [["file", "loose/b.md", 2], ["folder", "loose", 1]]
 
 
 def test_a_hidden_post_that_gets_an_issue_isnt_hidden_any_more(gh):

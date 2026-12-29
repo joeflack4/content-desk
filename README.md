@@ -12,6 +12,14 @@ It runs on your computer only. Your texts stay in your own files, and your ideas
 - **Gaps:** missing links and `[TODO ...]` notes that you still have to fill in
 - **Chat:** ask Claude Code about a blast, or for a change. Each change has an Undo
 
+## On the web
+
+**Live: https://content-desk-358109219573.us-central1.run.app**
+
+The same app with accounts and teams, for when you aren't at your computer or work with others. A team connects a GitHub repo, or writes in the app without one. The local app needs none of this. The chat stays local. How it works, and how to run your own: [docs/web.md](docs/web.md).
+
+![A tour of the web version](docs/media/pr/web-version/demo.gif)
+
 ## Try it
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Node.js](https://nodejs.org/) 22.12 or newer, on macOS or Linux.
@@ -155,6 +163,8 @@ git config core.hooksPath .githooks         # refuses to push private things
 uv run pytest                               # server
 cd web && npm ci && npm test                # interface
 cd web && npx playwright install chromium && npm run e2e   # in a real browser, on the demo's content
+uv run --extra web pytest                   # with the web version's server: needs Postgres installed, or TEST_DATABASE_URL
+cd web && npm run e2e-web                   # the web version in a browser, on a throwaway database
 cd web && npm run dev                       # with "./run.sh --no-open" running
 uv run alembic revision --autogenerate -m "what changed"   # after a change to desk/models.py
 ```

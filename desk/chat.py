@@ -8,12 +8,10 @@ import json
 import os
 import re
 import secrets
-import shutil
 import signal
 import subprocess
 import threading
 import time
-from collections import Counter
 from contextlib import contextmanager
 from difflib import SequenceMatcher
 from functools import lru_cache
@@ -23,11 +21,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import actions as A
-from . import db, planning, sync
+from . import db
 from . import text as T
-from .models import Blast, Issue, Item
-from .vocab import DATA, LEVEL_NAMES, NAME, PLATFORM, REPO, SET
+from .models import Issue, Item
+from .space import local
+from .story import About, commit
+from .vocab import LEVEL_NAMES, PLATFORM
 
+# Only on your computer, so there's one space.
+HERE = local()
+REPO, DATA, SET, NAME = HERE.root, HERE.data, HERE.settings, HERE.name
 FOLDER = DATA / "chats"
 EDITABLE = (".md", ".txt", ".json")
 # What agents and programs take their orders from. And social-posts.md, which only the app's own tools change (chat_tools.py): they keep the texts in it apart.
@@ -35,25 +38,6 @@ OFF_LIMITS = ("AGENTS.md", "CLAUDE.md", "AGENTS.local.md", "CLAUDE.local.md", "p
 TOOLS = ("read_post", "save_post", "add_post", "read_issue", "read_pull_request")
 MINUTES = 15            # then an answer is stopped
 GUIDE = Path(__file__).parent / "guides/blast-agent.md"     # for a content folder that has none
-
-
-# ---------- which blast, which folders ----------
-class About:
-    """What a chat is about: a blast, or the folder of a post that's in none."""
-
-    def __init__(self, s: Session, item: Item, blast_id: int | None):
-        mine = [b.blast for b in item.blasts]
-        self.blast: Blast | None = next((b for b in mine if b.id == blast_id), mine[0] if mine else None)
-        if self.blast:
-            self.key, self.name = f"blast-{self.blast.slug}", self.blast.name
-            self.items = [x.item for x in self.blast.items if not x.item.missing]
-        else:
-            self.key, self.name = "folder-" + re.sub(r"[^\w-]+", "-", item.folder) + "-" + T.digest(item.folder)[:6], item.folder
-            self.items = [i for i in A.live(s) if i.folder == item.folder]
-        # It starts where most of the written posts are: that's where the story is. Videos often have a folder each.
-        n = Counter(i.folder for i in self.items)
-        written = Counter(i.folder for i in self.items if A.GROUP_OF[i.kind] == "written")
-        self.folders = sorted(n, key=lambda f: (-written[f], -n[f], f))
 
 
 # ---------- kept in the data folder, one file each ----------
@@ -145,19 +129,6 @@ def broken(path: str, text: str | None) -> bool:
         return not isinstance(json.loads(text), (dict, list))
     except ValueError:
         return True
-
-
-def commit(folders: list[str], work=lambda s: None, back: bool = False):
-    """One change by the chat: does it, reads the blast's folders again, and keeps planning.json in step. GitHub isn't asked."""
-    with db.session() as s:
-        planning.load(s)
-        out = work(s)
-        s.flush()
-        sync.refresh(s, folders, back)
-        s.flush()
-        s.expire_all()
-        planning.save(s)
-        return out
 
 
 def undo(key: str, change_id: str) -> None:

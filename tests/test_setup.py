@@ -80,6 +80,7 @@ def test_the_demo_shows_every_feature_and_never_asks_github(tmp_path):
     assert {x["group"] for x in d["labels"]} >= {"project", "format", "type", "topic"}
 
 
+@pytest.mark.disk_only
 def test_a_wrong_setting_is_named(gh):
     write("content-desk/config.yml", "gihub: sam/content\n")
     with pytest.raises(SystemExit, match="unknown setting gihub"):

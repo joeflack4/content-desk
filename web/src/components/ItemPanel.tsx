@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { ApiError, type Api } from '../api';
 import { onDisk } from '../logic/chat';
+import { fileName, onWeb } from '../scope';
 import { counts, splitThread } from '../logic/count';
 import { AUDIENCE_NAMES, AUDIENCES, cap, isDone, LEVEL_NAMES, PLATFORM_NAMES, STATUSES, WRITTEN } from '../logic/fields';
 import { toHtml, toPreview } from '../markdown';
@@ -273,7 +274,12 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
               {item.seconds !== null && <span>{fmtSeconds(item.seconds)} long</span>}
               {dirty && <span className="unsaved">Unsaved changes</span>}
             </p>
-            {saved.previews.length > 0 && (
+            {onWeb() && saved.media.length > 0 && (
+              <ul className="media-links" aria-label="Pictures and videos">
+                {saved.media.map((m) => <li key={m.path}>{m.url ? <a href={m.url} target="_blank" rel="noreferrer">{fileName(m.path)}</a> : <span className="muted">{fileName(m.path)}</span>}</li>)}
+              </ul>
+            )}
+            {!onWeb() && saved.previews.length > 0 && (
               <div className="media">
                 {saved.previews.map((path) => (/\.(mp4|mov|webm|m4v)($|&|\?)/i.test(path)
                   ? <video key={path} controls preload="metadata" src={api.fileUrl(path)} />

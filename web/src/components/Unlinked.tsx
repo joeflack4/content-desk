@@ -1,5 +1,6 @@
 import type { MutableRefObject } from 'react';
 import { useKept } from '../kept';
+import { onWeb } from '../scope';
 import { platformName } from '../logic/fields';
 import { paginate } from '../logic/paging';
 import { itemHaystacks, makeHaystack, matchTerms, parseQuery } from '../logic/search';
@@ -151,7 +152,7 @@ export function Unlinked({ data, query, actions, openId, openItem, close, keys }
                     const name = folder === '.' ? f.path : f.path.slice(folder.length + 1);
                     return (
                       <li key={f.path}>
-                        {VIEWABLE.test(f.path) ? <a className="grow" href={`/api/file?path=${encodeURIComponent(f.path)}`} target="_blank" rel="noreferrer">{name}</a> : <span className="grow">{name}</span>}
+                        {VIEWABLE.test(f.path) && !onWeb() ? <a className="grow" href={`/api/file?path=${encodeURIComponent(f.path)}`} target="_blank" rel="noreferrer">{name}</a> : <span className="grow">{name}</span>}
                         <span className="num muted">{fmtSize(f.size)}</span>
                         {linkFiles('file', f.path)}
                         {hideButton('file', f.path, f.path)}

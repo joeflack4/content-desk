@@ -1,5 +1,6 @@
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
+import { fileName, linkable, onWeb } from './scope';
 
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName === 'A') {
@@ -13,7 +14,25 @@ export const chatHtml = (markdown: string) => DOMPurify.sanitize(marked.parse(ma
 const clean = (html: string) => DOMPurify.sanitize(html, { FORBID_TAGS: ['style', 'form', 'input', 'button'], FORBID_ATTR: ['style'] });
 
 /** A post or an issue. The server's content policy keeps it from loading pictures from other sites: see api.py. */
-export const toHtml = (markdown: string) => clean(marked.parse(markdown, { async: false }));
+export const toHtml = (markdown: string) => {
+  const html = clean(marked.parse(markdown, { async: false }));
+  return onWeb() ? linked(html) : html;
+};
+
+/** Each picture and video as a plain link, or as its name when there's nowhere to link to. A template loads nothing. */
+function linked(html: string) {
+  const box = document.createElement('template');
+  box.innerHTML = html;
+  box.content.querySelectorAll('img, video, audio').forEach((el) => {
+    const address = el.getAttribute('src') ?? el.querySelector('source')?.getAttribute('src') ?? '';
+    const to = linkable(address) && !el.closest('a') ? document.createElement('a') : document.createElement('span');
+    to.textContent = el.getAttribute('alt') || fileName(address);
+    if (to instanceof HTMLAnchorElement) { to.href = address; to.target = '_blank'; to.rel = 'noreferrer'; }
+    el.replaceWith(to);
+  });
+  box.content.querySelectorAll('source, picture > :not(a, span)').forEach((el) => el.remove());
+  return box.innerHTML;
+}
 
 /** The same, with the pictures that lie beside the text. */
 export const toPreview = (markdown: string, folder: string) => toHtml(markdown.replace(/(!\[[^\]]*\]\()([^)\s]+)/g, (_, start, path) => start + fileUrl(folder, path)));
