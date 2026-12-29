@@ -18,6 +18,12 @@ def expire(app, model):
         s.execute(update(model).values(expires_at=now() - timedelta(seconds=1)))
 
 
+def test_the_hosts_own_address_forwards_to_ours(app):
+    r = Person(app).get("/some/page?x=1", headers={"host": "content-desk-1.example.run.app"}, follow_redirects=False)
+    assert r.status_code == 308 and r.headers["location"] == URL + "/"
+    assert Person(app).get("/api/health", headers={"host": "content-desk-1.example.run.app"}).status_code == 200
+
+
 def test_health_robots_headers_and_nobody_signed_in(app):
     p = Person(app)
     r = p.get("/api/health")

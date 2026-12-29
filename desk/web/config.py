@@ -26,6 +26,10 @@ class Config:
         return f"{u.scheme}://{u.netloc}"
 
     @property
+    def host(self) -> str:
+        return urlsplit(self.app_url).netloc
+
+    @property
     def secure(self) -> bool:
         return self.app_url.startswith("https://")
 

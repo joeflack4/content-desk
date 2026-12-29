@@ -89,6 +89,8 @@ Checked on 2026-12-29 in the providers' own docs.
 
 ## Running it
 
+For an address of your own, map it to the service in Cloud Run ("Manage custom domains"), set the variable `APP_URL` to it, and deploy. Cloud Run's own address then forwards to it. The address is also in cookies, mails and the GitHub App.
+
 1. `tools/setup-web.sh` makes what Google Cloud needs. Fill the secrets over standard input: `… | gcloud secrets versions add content-desk-database-url --data-file=-`, and the same for `secret-key` (32 characters or more) and `resend-key`.
 2. The repo's variable `APP_SECRETS` says which of them the server gets, `MAIL_FROM` who the mails are from.
 3. `gh workflow run deploy.yml`. `tools/logs.sh` shows the logs.
