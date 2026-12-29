@@ -9,10 +9,8 @@ import argparse
 import sys
 
 from fastapi import HTTPException
-from sqlalchemy import select
 
-from . import accounts, bridge, config, tables, teams
-from .app import engine_for
+from . import accounts, config, schema, tables, teams
 from .common import address, db, name_of, now
 
 
@@ -39,14 +37,10 @@ def main(argv: list[str] | None = None) -> int:
     make.add_argument("--name", help="the person's name. Default: the team's")
     commands.add_parser("migrate", help="bring every team's tables up to date")
     args = parser.parse_args(argv)
-    engine = engine_for(config.from_env().database_url)
+    engine = schema.connect(config.from_env().database_url)
     tables.create(engine)
     if args.command == "migrate":
-        with db(engine) as s:
-            ids = list(s.scalars(select(tables.Team.id).order_by(tables.Team.id)))
-        for id_ in ids:
-            bridge.migrate_team_schema(engine, id_)
-        print(f"{len(ids)} teams up to date")
+        print(f"{len(schema.migrate(engine))} teams brought up to date")
         return 0
     email, password = sys.stdin.readline().strip(), sys.stdin.readline().rstrip("\r\n")
     try:

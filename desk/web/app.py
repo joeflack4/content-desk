@@ -9,11 +9,10 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import create_engine
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 
-from . import accounts, bridge, config, log, tables, teams
+from . import accounts, bridge, config, github_app, log, schema, tables, teams
 from .common import SESSION, db, hashed, now, sender
 
 # As in the local app: nothing from other sites is loaded, and no site may show the app in a frame.
@@ -21,11 +20,6 @@ POLICY = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inl
 DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 OWN = ("/api/health", "/api/me", "/api/auth/", "/api/account", "/api/teams", "/api/invites/")     # everything else is a team's content
 BIGGEST = 2_000_000
-
-
-def engine_for(url: str):
-    # No prepared statements: a pooler in front of the database can't keep them.
-    return create_engine(url, pool_pre_ping=True, pool_recycle=300, connect_args={"prepare_threshold": None})
 
 
 def signed_in(engine, token: str) -> tuple[int | None, bool]:
@@ -119,7 +113,7 @@ class Gate:
             if not found:
                 return await refuse(404, "No such team")
             team = found[0]
-            with bridge.team_space(engine, *found):
+            with bridge.team_space(engine, cfg, *found):
                 await self.app(scope, receive, respond)
         except Exception as e:
             log.failure(e, trace)
@@ -138,7 +132,7 @@ def create_app(cfg: config.Config | None = None) -> FastAPI:
     logging.getLogger("uvicorn.access").disabled = True     # its lines hold the query, with names of files
     app = FastAPI(title="Content Desk", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.cfg = cfg
-    app.state.engine = engine_for(cfg.database_url)
+    app.state.engine = schema.connect(cfg.database_url)
     tables.create(app.state.engine)
 
     @app.exception_handler(RequestValidationError)
@@ -155,6 +149,7 @@ def create_app(cfg: config.Config | None = None) -> FastAPI:
         return PlainTextResponse("User-agent: *\nDisallow: /\n")
 
     app.include_router(accounts.routes)
+    app.include_router(github_app.routes)
     app.include_router(teams.routes)
     bridge.mount_content_routes(app)
     if DIST.exists():

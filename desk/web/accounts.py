@@ -11,7 +11,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import bridge, log, mail, teams
+from . import log, mail, teams
 from .common import SESSION, account_id, address, at_least, db, forget_tries, hashed, limit, name_of, new_token, now
 from .config import Config
 from .tables import Account, MailToken, SessionRow
@@ -114,7 +114,7 @@ def first_team(s: Session, account: Account) -> int | None:
 @routes.get("/me")
 def me(request: Request):
     cfg = request.app.state.cfg
-    out = {"mode": "web", "account": None, "teams": [], "email_works": cfg.email_works, "connect": bridge.connect_options()}
+    out = {"mode": "web", "account": None, "teams": [], "email_works": cfg.email_works, "connect": {"github": bool(cfg.github_app), "drive": False}}
     if id_ := request.state.account_id:
         with db(request.app.state.engine) as s:
             a = s.get(Account, id_)

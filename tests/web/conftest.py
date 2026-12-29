@@ -9,6 +9,7 @@ import httpx
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
+from desk import space
 from desk.web import mail
 from desk.web.app import create_app
 from desk.web.config import Config, database_url
@@ -75,6 +76,7 @@ def make_app(database, outbox):
     engine = create_engine(database)
     wipe(engine)
     yield make
+    space.web_only(False)        # the other tests use a folder
     for e in [*engines, engine]:
         e.dispose()
 

@@ -120,7 +120,8 @@ def shown(s: Session, account: int, team: Team) -> dict:
     invites = s.scalars(select(Invite).where(Invite.team_id == team.id, Invite.expires_at > now()).order_by(Invite.created_at, Invite.id))
     return {"id": team.id, "name": team.name,
             "members": [{"id": i, "name": n, "email": e, "you": i == account} for i, n, e in members],
-            "invites": [{"id": i.id, "email": i.email, "expires_at": i.expires_at.isoformat()} for i in invites]}
+            "invites": [{"id": i.id, "email": i.email, "expires_at": i.expires_at.isoformat()} for i in invites],
+            "connection": {"kind": c.kind, "repo": c.config.get("repo", "")} if (c := s.get(Connection, team.id)) else None}
 
 
 # ---------- routes ----------
@@ -236,7 +237,5 @@ def usage(request: Request):
     team = int(given)
     with db(engine) as s:
         member_of(s, me, team)
-    used, most = bridge.text_usage(engine, team)
-    theirs, unavailable = bridge.github_usage(connection(engine, request.app.state.cfg, team))
-    text = {"id": "text", "name": "Text stored", "used": used, "limit": most, "unit": "bytes", "resets_at": None, "share": used / most if most else 0, "note": "All the text of this team's content."}
-    return {"usage": [text, *theirs], "unavailable": unavailable}
+    cfg = request.app.state.cfg
+    return bridge.usage(engine, cfg, team, connection(engine, cfg, team))

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import os
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -15,6 +16,7 @@ class Config:
     secret_key: str
     resend_key: str = ""
     mail_from: str = ""
+    github_app: dict | None = None  # {id, slug, client_id, client_secret, pem}: see github_app.py
     behind_proxy: bool = False      # then the sender's address is the last one in x-forwarded-for
     min_seconds: float = 1.0        # sign up and forgot password take at least this long, account or not
 
@@ -57,4 +59,5 @@ def from_env() -> Config:
         raise RuntimeError("Set DATABASE_URL and APP_URL")
     return Config(database_url(e["DATABASE_URL"]), e["APP_URL"].rstrip("/"), secret,
                   e.get("RESEND_API_KEY", "").strip(), e.get("MAIL_FROM", "").strip(),
+                  github_app=json.loads(e["GITHUB_APP"]) if e.get("GITHUB_APP") else None,
                   behind_proxy=bool(e.get("K_SERVICE") or e.get("BEHIND_PROXY")))
