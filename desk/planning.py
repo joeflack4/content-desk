@@ -7,13 +7,11 @@ from collections import defaultdict
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import db, order
+from . import db, order, space
 from .models import Blast, BlastItem, Issue, Item, ItemLink, Settled
 from .text import digest
-from .settings import FOLDER
-from .vocab import REPO
+from .space import PLAN
 
-PATH = REPO / FOLDER / "planning.json"
 FIELDS = ["post_priority", "post_priority_from", "status", "url", "posted_at", "audience"]
 KINDS = {"item": Item, "blast": Blast}
 
@@ -91,17 +89,15 @@ def save(s: Session) -> None:
     fill(s)
     order.arrange(s)
     text = dump(s)
-    if digest(text) != db.get(s, "planning") or not PATH.exists():
-        PATH.parent.mkdir(exist_ok=True)
-        tmp = PATH.with_suffix(".tmp")
-        tmp.write_text(text)
-        tmp.replace(PATH)
+    files = space.current().files
+    if digest(text) != db.get(s, "planning") or not files.exists(PLAN):
+        files.write(PLAN, text, whole=True)
         db.put(s, "planning", digest(text))
 
 
 def load(s: Session) -> bool:
     """Takes over the file when something else changed it, such as a git pull."""
-    text = PATH.read_text() if PATH.exists() else ""
+    text = space.current().files.get(PLAN) or ""
     if not text or digest(text) == db.get(s, "planning"):
         return False
     d = json.loads(text)

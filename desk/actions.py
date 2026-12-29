@@ -6,22 +6,14 @@ from collections import Counter, defaultdict
 from itertools import count as count_from
 from pathlib import Path
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import db, github, order, scan, unlinked
+from . import db, order, scan, space, unlinked
 from . import text as T
 from .models import Blast, BlastItem, File, Issue, Item, ItemIssue, ItemLink, Label, LabelChange
-from .vocab import AUDIENCES, GITHUB, GROUP_OF, LEVEL_NAMES, LEVELS, LINK_KINDS, PLATFORM, PLATFORMS, PREFIX, REPO, SET, STATUSES, level_from
-
-
-class Problem(Exception):
-    """Something the person can fix, in plain words."""
-    status = 400
-
-
-class Conflict(Problem):
-    status = 409
+from .space import Conflict, Problem
+from .vocab import AUDIENCES, GROUP_OF, LEVEL_NAMES, LEVELS, LINK_KINDS, PLATFORM, PLATFORMS, PREFIX, STATUSES, level_from
 
 
 def count(n: int, one: str, many: str | None = None) -> str:
@@ -71,10 +63,11 @@ def home(b: Blast, parent: str | None) -> tuple[str | None, bool]:
     if parent is None:
         return None, True
     names = (b.slug if k == 1 else f"{b.slug}-{k}" for k in count_from(1))
-    return next(f"{parent}/{x}" for x in names if not (scan.REPO / parent / x).exists()), True
+    return next(f"{parent}/{x}" for x in names if not space.current().files.exists(f"{parent}/{x}")), True
 
 
 def data(s: Session) -> dict:
+    here, hide = space.current(), space.current().settings.hide_label
     items = live(s)
     ids = {i.id for i in items}
     issues = {i.number: i for i in s.scalars(select(Issue).order_by(Issue.number.desc()))}
@@ -88,7 +81,7 @@ def data(s: Session) -> dict:
             links[l.from_id].append({"item": l.to_id, "kind": l.kind, "out": True})
             links[l.to_id].append({"item": l.from_id, "kind": l.kind, "out": False})
     holds = by_issue(items)
-    cover = unlinked.coverage(s, items, bool(GITHUB))
+    cover = unlinked.coverage(s, items, bool(here.repo))
     linked_files = cover.pop("linked")
     parent = new_parent(items, scan.Config.load())
     rows = []
@@ -105,10 +98,10 @@ def data(s: Session) -> dict:
     out_issues = [{
         "number": n, "title": i.title, "state": i.state, "url": i.url, "body": i.body, "labels": plain(i), "creation_priority": i.creation_priority,
         "post_priority": wanted_post(n, i, holds[n]), "effort": i.effort, "project": project(i), "setup": any(x.name == "setup" for x in i.labels),
-        "items": [x.id for x in holds[n]], "files": linked_files.get(n, []), "created_at": i.created_at, "updated_at": i.updated_at} for n, i in issues.items() if not any(x.name == SET.hide_label for x in i.labels)]
+        "items": [x.id for x in holds[n]], "files": linked_files.get(n, []), "created_at": i.created_at, "updated_at": i.updated_at} for n, i in issues.items() if not any(x.name == hide for x in i.labels)]
     return {
         "items": rows, "issues": out_issues,
-        "labels": [{"name": x.name, "color": x.color, "description": x.description, "group": group[x.name]} for x in labels if x.name != SET.hide_label and not x.name.startswith(("priority:", "effort:", PREFIX["post"]))],
+        "labels": [{"name": x.name, "color": x.color, "description": x.description, "group": group[x.name]} for x in labels if x.name != hide and not x.name.startswith(("priority:", "effort:", PREFIX["post"]))],
         "blasts": [{"id": b.id, "number": b.number, "slug": b.slug, "name": b.name, "description": b.description, "audience": b.audience, "project": b.project, "manual": b.manual, "folder": home(b, parent)[0], "items": [x.item_id for x in b.items if x.item_id in ids]} for b in s.scalars(select(Blast).order_by(Blast.name))],
         "coverage": {
             **cover,
@@ -339,7 +332,7 @@ def link_issues(s: Session, i: Item, numbers: list[int]) -> None:
     m = scan.manifest(i.folder)
     others = [x for x in live(s) if x.folder == i.folder and x.id != i.id]
     # The folder's own list when nothing disagrees with it, else a line for this item alone.
-    if not others or (not m.get("issues") and all(not x.issues for x in others) and scan.matches(i.folder, SET.one_story)):
+    if not others or (not m.get("issues") and all(not x.issues for x in others) and scan.matches(i.folder, space.current().settings.one_story)):
         m["issues"] = numbers
         entry = (m.get("items") or {}).get(manifest_name(i))
         if isinstance(entry, dict):
@@ -396,7 +389,7 @@ def get_text(s: Session, i: Item) -> dict:
             out["subject"], out["body"] = scan.description(scan.description_path(i.key, i.folder, i.path))
             out["subject"] = out["subject"] or i.title
             script = i.path if i.path.endswith(".md") else f"{i.folder}/script.md" if i.key == i.folder else re.sub(r"\.json$", ".md", i.path)
-            out["script"] = scan.script_text(scan.read(script)) if (REPO / script).exists() else None
+            out["script"] = scan.script_text(scan.read(script)) if space.current().files.exists(script) else None
     except FileNotFoundError:
         raise Conflict("The file is gone. Sync first") from None
     out["hash"] = T.digest(out["subject"] + "\0" + out["body"])
@@ -426,7 +419,7 @@ def save_text(s: Session, i: Item, subject: str, body: str, hash_: str, together
             split(s, i, body)
         return get_text(s, i)
     if GROUP_OF[i.kind] == "video":
-        (REPO / scan.description_path(i.key, i.folder, i.path)).write_text(f"{subject}\n\n{body}\n")
+        space.current().files.write(scan.description_path(i.key, i.folder, i.path), f"{subject}\n\n{body}\n")
         i.title = i.title if i.title_set else subject or i.title
         i.text = "\n\n".join(x for x in (body, old["script"]) if x)
     else:
@@ -439,7 +432,7 @@ def save_text(s: Session, i: Item, subject: str, body: str, hash_: str, together
             q = T.find_post(new, sec.start, sec.end) if sec else None
             if not q or new[q.start:q.end] != body:
                 raise Problem("That text would break the file apart: a post can't have its own headings, or be empty")
-        (REPO / i.path).write_text(new)
+        space.current().files.write(i.path, new)
         i.text = body
         i.title = i.title if i.title_set else subject if i.kind == "article" and subject else scan.post_title(body) if i.section else i.title
     rows = [i] + [s.get(Item, x) for x in old["shared_with"]]

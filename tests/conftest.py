@@ -20,9 +20,10 @@ commit_as: {name: Sam Doe, email: sam@example.com}
 
 import pytest
 
-from desk import db, github
+from desk import db, github, space
 
 REPO = ROOT / "repo"
+PLAN = REPO / "content-desk/planning.json"
 POSTS = """# Social posts
 
 ## LinkedIn
@@ -105,6 +106,14 @@ def write(path, text):
     return p
 
 
+def new_database():
+    """An empty one, as on another computer. The files stay."""
+    space.local().close()
+    for f in space.local().data.glob("content.db*"):
+        f.unlink()
+    db.migrate()
+
+
 @pytest.fixture
 def gh(monkeypatch):
     subprocess.run(["rm", "-rf", str(REPO), str(ROOT / "data")], check=True)
@@ -117,10 +126,7 @@ def gh(monkeypatch):
     write("posts/b/blog-post.md", "# Feature B\n\nText B is long enough to be recognized again after it moves.\n")
     subprocess.run(["git", "-C", str(REPO), "add", "-A"], check=True)
     subprocess.run(["git", "-C", str(REPO), "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x"], check=True)
-    if db._engine:
-        db._engine.dispose()
-        db._engine = None
-    db.migrate()
+    new_database()
     f = FakeGithub()
     f.add(1, "priority:high", "garden")
     f.add(2, "priority:low", at="2026-12-02T00:00:00Z")

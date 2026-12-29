@@ -1,3 +1,4 @@
+"""The database of the current space: SQLite on your computer, a schema of Postgres for each team on the web."""
 from __future__ import annotations
 
 import threading
@@ -6,27 +7,17 @@ from datetime import datetime, timezone
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
+from . import space
 from .models import SyncState
-from .vocab import APP, DATA
+from .settings import APP
 
-LOCK = threading.RLock()   # one change at a time: the app has one user
-_engine = None
+LOCK = threading.RLock()   # one change at a time: the app on your computer has one user
 
 
 def engine():
-    global _engine
-    if _engine is None:
-        DATA.mkdir(parents=True, exist_ok=True)
-        _engine = create_engine(f"sqlite:///{DATA / 'content.db'}", connect_args={"timeout": 30})
-
-        @event.listens_for(_engine, "connect")
-        def setup(con, _):
-            con.execute("PRAGMA foreign_keys=ON")
-            con.execute("PRAGMA journal_mode=WAL")
-    return _engine
+    return space.local().engine
 
 
 def migrate() -> None:
@@ -40,9 +31,8 @@ def migrate() -> None:
 @contextmanager
 def session():
     """One change: saved at the end, or not at all."""
-    with LOCK, Session(engine(), expire_on_commit=False) as s:
-        with s.begin():
-            yield s
+    with space.current().session() as s:
+        yield s
 
 
 def get(s: Session, key: str, default: str = "") -> str:

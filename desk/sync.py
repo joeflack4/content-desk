@@ -4,14 +4,15 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import datetime, timezone
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import actions, db, github, planning, push, scan
+from . import actions, db, github, planning, scan, space
 from . import text as T
 from .models import File, Issue, Item, ItemIssue, Label, LabelChange
-from .settings import FOLDER
-from .vocab import APP, GITHUB, PREFIX, REPO, level_from
+from .settings import APP
+from .space import CONFIG
+from .vocab import level_from
 
 
 def iso(mtime_ns: int) -> str:
@@ -60,8 +61,9 @@ def scan_files(s: Session, force: bool, only: list[str] | None = None, back: boo
     """`only`: these content folders, and nothing else. `back`: a change by the chat is undone, so a post that's gone is the one that came back."""
     cfg = scan.Config.load()
     # A change to the reading code or to the settings means that everything has to be read again.
-    rules = T.digest("".join(p.read_text() for p in (APP / "desk/scan.py", APP / "desk/text.py", REPO / FOLDER / "config.yml") if p.exists()))
+    rules = T.digest("".join((APP / "desk" / x).read_text() for x in ("scan.py", "text.py")) + (space.current().files.get(CONFIG) or ""))
     force = force or (not only and db.get(s, "rules") != rules)
+    files = space.current().files
     now = scan.files(cfg, only)
     old = {f.path: f for f in s.scalars(select(File).where(File.folder.in_(only)) if only else select(File))}
     paths = [p for p, v in now.items() if force or p not in old or (old[p].folder, old[p].size, old[p].mtime) != v]
@@ -79,8 +81,8 @@ def scan_files(s: Session, force: bool, only: list[str] | None = None, back: boo
     for p, (folder, _, _) in now.items():
         members[folder].append(p)
 
-    dates = scan.commit_dates(only) if folders else {}
-    dirty = scan.changed_files(only) if folders else set()
+    dates = files.dates(only) if folders else {}
+    dirty = files.changed(only) if folders else set()
     rows = {i.key: i for i in s.scalars(select(Item))}
     found = {folder: scan.folder_items(folder, members[folder], cfg) for folder in folders if folder and members.get(folder)}
     keys = {f.key for fs in found.values() for f in fs}
@@ -132,9 +134,10 @@ def scan_files(s: Session, force: bool, only: list[str] | None = None, back: boo
 def run(force: bool = False, offline: bool = False) -> dict:
     """GitHub first, then files, then decisions. If GitHub can't be reached, the rest still happens."""
     out: dict = {"github": None, "error": None}
-    if GITHUB and not offline:
+    here = space.current()
+    if here.repo and not offline:
         try:
-            with push.TALKING:                        # no label change may go out between reading and saving
+            with here.talking:                        # no label change may go out between reading and saving
                 with db.session() as s:
                     since = None if force else db.get(s, "issues_since") or None
                 nodes, calls = github.issues(since)   # not holding the database: the app stays usable

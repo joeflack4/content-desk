@@ -3,13 +3,13 @@ import pytest
 from conftest import SETTINGS, write
 from test_desk import ART, LI, X, client, state
 
-from desk import posting, settings, sync
+from desk import settings, space, sync
 
 
 @pytest.fixture
 def app(gh, monkeypatch):
     sync.run()
-    monkeypatch.setitem(posting.SET.posting, "skills", {"x": "/post-x", "all": "/post-blast"})
+    monkeypatch.setitem(space.current().settings.posting, "skills", {"x": "/post-x", "all": "/post-blast"})
     with client() as c:
         yield c
 
@@ -78,7 +78,7 @@ def test_a_video_without_a_description(app):
 
 
 def test_your_own_words_and_braces_in_a_post(app, monkeypatch):
-    monkeypatch.setitem(posting.SET.posting, "post", "{skill} {id}: {text}")
+    monkeypatch.setitem(space.current().settings.posting, "post", "{skill} {id}: {text}")
     i = state()[0][X]
     r = app.put(f"/api/items/{i['id']}/text", json={"body": "Type {id} or {x}", "hash": app.get(f"/api/items/{i['id']}/text").json()["hash"]})
     assert r.status_code == 200

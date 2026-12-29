@@ -3,10 +3,10 @@ import json
 
 import pytest
 import yaml
-from conftest import ARTICLE, POSTS, REPO, ROOT, write
+from conftest import ARTICLE, PLAN, POSTS, REPO, ROOT, new_database, write
 from test_desk import ART, B, BS, LI, X, client, state
 
-from desk import db, planning, sync
+from desk import sync
 
 SOCIAL = REPO / "posts/a/social-posts.md"
 
@@ -64,7 +64,7 @@ def test_splitting_a_shared_text_keeps_the_rest_of_the_file_and_the_decisions(gh
     x = by_id()[ids[X]]
     assert x["key"] == "posts/a/social-posts.md#X@x" and x["post_priority"] == 1 and x["issues"] == [1]
     assert {"item": ids[BS], "kind": "version_of", "out": True} in x["links"]
-    assert json.loads(planning.PATH.read_text())["items"]["posts/a/social-posts.md#X@x"]["post_priority"] == 1
+    assert json.loads(PLAN.read_text())["items"]["posts/a/social-posts.md#X@x"]["post_priority"] == 1
 
 
 def test_saving_the_same_text_or_choosing_both_does_not_split(gh):
@@ -188,14 +188,10 @@ def test_every_change_in_the_app_is_in_the_files(gh):
     before = state()[0]
     assert "Changed in the app." in SOCIAL.read_text()
     assert manifest("posts/b") == {"issues": [2], "items": {"blog-post.md": {"platform": "medium"}}}
-    d = json.loads(planning.PATH.read_text())
+    d = json.loads(PLAN.read_text())
     assert d["items"][LI]["status"] == "posted" and d["items"][LI]["url"] == "https://example.com/1" and d["blasts"][0]["items"] == [LI, B]
     # The files alone are enough to get everything back.
-    db._engine.dispose()
-    db._engine = None
-    for p in (ROOT / "data").glob("content.db*"):
-        p.unlink()
-    db.migrate()
+    new_database()
     sync.run()
     after = state()[0]
     for k in before:

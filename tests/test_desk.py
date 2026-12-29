@@ -3,11 +3,11 @@ import subprocess
 import sys
 
 import pytest
-from conftest import ARTICLE, POSTS, REPO, write
+from conftest import ARTICLE, PLAN, POSTS, REPO, new_database, write
 from fastapi.testclient import TestClient
 
 from desk import actions as A
-from desk import db, planning, push, settings, sync
+from desk import db, planning, push, settings, space, sync
 from desk import text as T
 from desk.api import app
 from desk.models import Issue, Item
@@ -120,16 +120,16 @@ def test_a_blast_sets_all_its_posts_and_keeps_no_priority_itself(gh):
     now, _, d = state()
     assert [now[k]["post_priority"] for k in (LI, ART, B)] == [1, 1, None]
     assert now[X]["post_priority"] == 2                  # joining a blast doesn't change a post's own
-    assert all("post_priority" not in b for b in d["blasts"]) and '"post_priority": null' not in planning.PATH.read_text()
+    assert all("post_priority" not in b for b in d["blasts"]) and '"post_priority": null' not in PLAN.read_text()
 
 
 def test_an_older_planning_file_with_blast_priorities_still_loads(gh):
     sync.run()
-    d = json.loads(planning.PATH.read_text())
+    d = json.loads(PLAN.read_text())
     d["blasts"] = [{"slug": "a", "name": "A", "description": "", "post_priority": 3, "items": [LI]}]
-    planning.PATH.write_text(json.dumps(d))
+    PLAN.write_text(json.dumps(d))
     sync.run()
-    assert state()[2]["blasts"][0]["name"] == "A" and "post_priority" not in json.loads(planning.PATH.read_text())["blasts"][0]
+    assert state()[2]["blasts"][0]["name"] == "A" and "post_priority" not in json.loads(PLAN.read_text())["blasts"][0]
 
 
 def test_the_migration_keeps_what_is_in_the_blasts(gh):
@@ -137,7 +137,7 @@ def test_the_migration_keeps_what_is_in_the_blasts(gh):
     items = state()[0]
     with db.session() as s:
         A.add_blast(s, "A", items=[items[X]["id"], items[LI]["id"]])
-    db._engine.dispose()
+    space.local().close()
     run = lambda *a: subprocess.run([sys.executable, "-m", "alembic", *a], cwd=settings.APP, capture_output=True, text=True, check=True)
     run("downgrade", "0001")
     run("upgrade", "head")
@@ -208,21 +208,17 @@ def test_everything_can_be_rebuilt(gh):
         A.set_link(s, items[LI]["id"], items[ART]["id"], "promotes", True)
         A.update_items(s, [items[B]["id"]], {"status": "ready"})
         planning.save(s)
-    before = planning.PATH.read_text()
-    db._engine.dispose()
-    db._engine = None
-    for f in planning.PATH.parent.glob("content.db*"):
-        f.unlink()
-    db.migrate()
+    before = PLAN.read_text()
+    new_database()
     sync.run()
-    assert planning.PATH.read_text() == before
+    assert PLAN.read_text() == before
     items, _, d = state()
     assert items[X]["post_priority"] == 3 and items[B]["status"] == "ready" and items[LI]["links"] == [{"item": items[ART]["id"], "kind": "promotes", "out": True}]
     assert d["blasts"][0]["items"] == [items[X]["id"], items[LI]["id"]]
 
 
 def decisions():
-    return json.loads(planning.PATH.read_text())
+    return json.loads(PLAN.read_text())
 
 
 def test_ids_stay_the_same_and_are_never_given_twice(gh):
@@ -236,12 +232,8 @@ def test_ids_stay_the_same_and_are_never_given_twice(gh):
         c.delete(f"/api/blasts/{two}")
         assert numbers(c.post("/api/blasts", json={"name": "c"}).json()["data"]) == {"a": 1, "c": 3}
     before = {k: i["number"] for k, i in state()[0].items()}
-    db._engine.dispose()
-    db._engine = None
-    for f in db.DATA.glob("content.db*"):
-        f.unlink()
+    new_database()
     write("posts/0/blog-post.md", "# First in the alphabet\n\nBut the last to come.\n")
-    db.migrate()
     sync.run()
     after = {k: i["number"] for k, i in state()[0].items()}
     assert {k: after[k] for k in before} == before and after["posts/0/blog-post.md"] == 6
@@ -253,7 +245,7 @@ def test_two_things_with_the_same_id_after_a_git_merge(gh):
     d = decisions()
     d["items"][LI]["id"] = d["items"][B]["id"]
     d["blasts"] = [{"id": 4, "slug": x, "name": x, "description": "", "items": [LI]} for x in "ab"]
-    planning.PATH.write_text(json.dumps(d))
+    PLAN.write_text(json.dumps(d))
     sync.run()
     items, _, now = state()
     assert items[B]["number"] == d["items"][B]["id"] and items[LI]["number"] == 6        # the one that had it keeps it
@@ -282,9 +274,9 @@ def test_audience_comes_from_the_blast_and_the_folder(gh):
 
 def test_a_change_from_git_is_taken_over_not_overwritten(gh):
     sync.run()
-    text = planning.PATH.read_text()
-    planning.PATH.write_text(text.replace('"post_priority": 2, "post_priority_from": "seed"', '"post_priority": 5, "post_priority_from": "you"'))
-    assert planning.PATH.read_text() != text
+    text = PLAN.read_text()
+    PLAN.write_text(text.replace('"post_priority": 2, "post_priority_from": "seed"', '"post_priority": 5, "post_priority_from": "you"'))
+    assert PLAN.read_text() != text
     with client() as c:
         r = c.post("/api/priority", json={"target": "items", "ids": [state()[0][B]["id"]], "which": "post", "level": 1})
         assert r.status_code == 200
