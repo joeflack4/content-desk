@@ -74,6 +74,7 @@ Link posts in the app, or put a `content.yml` in the content folder:
 issues: [151]                 # the first is the main one
 items:                        # only for what differs from the folder
   scripts/part-1.md: {issues: [161]}
+  scripts/part-2.md: {title: How it works}   # a title of your own, instead of the one from the text. In the app: click the title
   scripts/copy.md: support    # not a post of its own
   "social-posts.md#Short one": {platforms: [x, bluesky]}
   blog-post.md: {platform: medium}   # else Unaffiliated, unless the text or social-posts.md mentions Medium

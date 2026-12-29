@@ -363,3 +363,8 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 6px; min-width: 0; }
 fieldset.field legend { padding: 0; margin-bottom: 4px; }
 fieldset.field label { color: var(--text); font-size: 13px; margin-right: 10px; }
 dialog.prompt form textarea { font: inherit; height: min(260px, 40vh); }
+.title-btn { font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 2px 4px; margin: -2px -4px; border-radius: 4px; cursor: text; }
+.title-btn:hover { background: var(--hover); }
+.title-form { display: flex; flex-direction: column; gap: 6px; }
+.title-form input { font-size: 15px; width: 100%; }
+.title-form .muted { font-size: 12px; }

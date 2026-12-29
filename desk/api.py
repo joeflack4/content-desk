@@ -175,8 +175,13 @@ class Settle(BaseModel):
     issue: int | None = None
 
 
+class Title(BaseModel):
+    title: str
+
+
 class NewPost(BaseModel):
     platforms: list[str]
+    title: str = ""
     subject: str = ""
     body: str
 
@@ -286,6 +291,14 @@ def patch_items(b: ItemChange):
     return change(work)
 
 
+@app.put("/api/items/{id_}/title")
+def put_title(id_: int, b: Title):
+    def work(s):
+        message, undo = versions.set_title(s, one(s, Item, id_), b.title)
+        return {"message": message, "undo": undo}
+    return change(work)
+
+
 @app.put("/api/items/{id_}/issues")
 def put_issues(id_: int, b: Issues):
     return change(lambda s: A.link_issues(s, one(s, Item, id_), b.issues))
@@ -328,7 +341,7 @@ def put_blast_items(id_: int, b: Items):
 
 @app.post("/api/blasts/{id_}/posts")
 def post_post(id_: int, b: NewPost):
-    return change(lambda s: {"ids": [i.id for i in versions.add_to_blast(s, one(s, Blast, id_), b.platforms, b.subject, b.body)]})
+    return change(lambda s: {"ids": [i.id for i in versions.add_to_blast(s, one(s, Blast, id_), b.platforms, b.subject, b.body, b.title)]})
 
 
 @app.delete("/api/blasts/{id_}")

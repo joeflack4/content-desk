@@ -97,7 +97,7 @@ def data(s: Session) -> dict:
         known = [issues[n] for n in numbers if n in issues]
         main = known[0] if known else None
         rows.append({
-            "id": i.id, "number": i.number, "audience": i.audience, "key": i.key, "title": i.title, "group": GROUP_OF[i.kind], "kind": i.kind, "platform": i.platform, "status": i.status,
+            "id": i.id, "number": i.number, "audience": i.audience, "key": i.key, "title": i.title, "title_set": i.title_set, "group": GROUP_OF[i.kind], "kind": i.kind, "platform": i.platform, "status": i.status,
             "post_priority": i.post_priority, "post_priority_from": i.post_priority_from, "creation_priority": main.creation_priority if main else None,
             "issues": numbers, "labels": sorted({x for k in known for x in plain(k)}), "project": next((p for k in known if (p := project(k))), None) or i.project,
             "effort": main.effort if main else None, "blasts": [b.blast_id for b in i.blasts], "links": links[i.id], "folder": i.folder, "path": i.path, "section": i.section,
@@ -236,6 +236,9 @@ def move_blast(s: Session, b: Blast, to: int, seen: list[int]) -> tuple[str, dic
 def undo(s: Session, u: dict) -> None:
     if u.get("moved") and (b := s.get(Blast, u["moved"][0])):
         order.move(s, b, u["moved"][1])
+    if u.get("title") and (i := s.get(Item, u["title"][0])):
+        from .versions import set_title
+        set_title(s, i, u["title"][1])
     for row in u.get("settled", []):
         unlinked.put(s, *row)
     items = []
@@ -424,7 +427,7 @@ def save_text(s: Session, i: Item, subject: str, body: str, hash_: str, together
         return get_text(s, i)
     if GROUP_OF[i.kind] == "video":
         (REPO / scan.description_path(i.key, i.folder, i.path)).write_text(f"{subject}\n\n{body}\n")
-        i.title = subject or i.title
+        i.title = i.title if i.title_set else subject or i.title
         i.text = "\n\n".join(x for x in (body, old["script"]) if x)
     else:
         raw, p = locate(i)
@@ -438,7 +441,7 @@ def save_text(s: Session, i: Item, subject: str, body: str, hash_: str, together
                 raise Problem("That text would break the file apart: a post can't have its own headings, or be empty")
         (REPO / i.path).write_text(new)
         i.text = body
-        i.title = subject if i.kind == "article" and subject else scan.post_title(body) if i.section else i.title
+        i.title = i.title if i.title_set else subject if i.kind == "article" and subject else scan.post_title(body) if i.section else i.title
     rows = [i] + [s.get(Item, x) for x in old["shared_with"]]
     for x in rows:
         x.text, x.text_hash, x.updated_at = i.text, T.digest(i.text), db.now()

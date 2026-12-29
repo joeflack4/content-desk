@@ -15,6 +15,7 @@ export interface Item {
   audience: Audience | null;
   key: string;                 // stable name, e.g. "posts/garden-app/social-posts.md#X@x"
   title: string;
+  title_set: boolean;          // by hand. Else it comes from the text
   group: Group;
   kind: Kind;
   platform: Platform;
@@ -133,12 +134,13 @@ POST   /api/priority           { target: 'items'|'issues'|'blasts', ids: number[
                                'creation' on items changes each item's main issue. 'blasts' takes only 'post', and passes the level to all of the blast's items.
 POST   /api/undo               { undo: Undo }                  -> { data }
 PATCH  /api/items              { ids, status?, url?, platform?, audience? } -> { data, undo }     undo: for a status, else null
+PUT    /api/items/:id/title    { title }                      -> { data, message, undo }   writes content.yml. '': the one from the text
 PUT    /api/items/:id/issues   { issues: number[] }           -> { data }     writes content.yml beside the file
 POST   /api/blasts             { name, description?, items?, audience?, project?, post_priority? } -> { data, id }   post_priority: of all its posts
 PATCH  /api/blasts/:id         { name?, description?, audience?, project? } -> { data }     project '': that of its posts
 POST   /api/blasts/:id/move    { to, seen: number[] }         -> { data, message, undo }   its new place in the manual order. `seen`: the ids in the order on screen. 409 when that's no longer the order
 PUT    /api/blasts/:id/items   { items: number[] }            -> { data }     the whole list, in order
-POST   /api/blasts/:id/posts   { platforms, subject?, body }   -> { data, ids }  a new post in `folder`. Several platforms share the text, a post for each. Medium: alone, with a subject
+POST   /api/blasts/:id/posts   { platforms, title?, subject?, body } -> { data, ids }  a new post in `folder`. Several platforms share the text, a post for each. Medium: alone, with a subject
 DELETE /api/blasts/:id                                        -> { data }     the posts stay
 POST   /api/unlinked           { entries: [kind, key][], how: 'hide'|'link'|'open', issue? } -> { data, message, undo }   'link' is for files and folders
 POST   /api/links              { from: number, to: number, kind: LinkKind } -> { data }

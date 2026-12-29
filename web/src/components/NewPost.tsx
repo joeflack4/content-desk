@@ -10,6 +10,7 @@ const SHORT: Platform[] = ['linkedin', 'x', 'bluesky'];     // these can share a
 /** Writes a new post into the blast's folder. */
 export function NewPostForm({ blast, data, actions, close, added }: { blast: Blast; data: Data; actions: Actions; close: () => void; added: (id: number) => void }) {
   const [platforms, setPlatforms] = useState<Platform[]>([]);
+  const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [saving, setSaving] = useState(false);
@@ -17,13 +18,13 @@ export function NewPostForm({ blast, data, actions, close, added }: { blast: Bla
   const article = platforms.includes('medium');
   const pick = (p: Platform) => setPlatforms((now) => (now.includes(p) ? now.filter((x) => x !== p) : p === 'medium' ? [p] : [...now.filter((x) => x !== 'medium'), p]));
   const ready = platforms.length > 0 && !!body.trim() && (!article || !!subject.trim());
-  const leave = () => { if (!saving && (!(body.trim() || subject.trim()) || confirm('Discard what you typed?'))) close(); };
+  const leave = () => { if (!saving && (!(body.trim() || subject.trim() || title.trim()) || confirm('Discard what you typed?'))) close(); };
   const save = async () => {
     if (!ready || saving) return;
     setSaving(true);
     setError(null);
     try {
-      added((await actions.addPost(blast.id, { platforms, subject: article ? subject : '', body }))[0]);
+      added((await actions.addPost(blast.id, { platforms, title: article ? '' : title, subject: article ? subject : '', body }))[0]);
     } catch (e) {
       setError((e as Error).message);
       setSaving(false);
@@ -40,6 +41,7 @@ export function NewPostForm({ blast, data, actions, close, added }: { blast: Bla
         </fieldset>
         <p className="muted">Tick several of LinkedIn, X and Bluesky to give them the same text. You can change each one later.</p>
         {article && <label className="field">Subject<input type="text" value={subject} onChange={(e) => setSubject(e.target.value)} /></label>}
+        {!article && <label className="field">Title<input type="text" maxLength={200} value={title} placeholder="Optional. Else it's the first line of the text" onChange={(e) => setTitle(e.target.value)} /></label>}
         <label className="field">Text<textarea value={body} spellCheck onChange={(e) => setBody(e.target.value)} /></label>
         <p className="counts" aria-live="polite">
           {platforms.map((p) => {

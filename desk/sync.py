@@ -105,7 +105,7 @@ def scan_files(s: Session, force: bool, only: list[str] | None = None, back: boo
                     s.add(i)
                     new += 1
                 rows[f.key] = i
-            for k in ("folder", "path", "title", "kind", "platform", "section", "text", "seconds", "project"):
+            for k in ("folder", "path", "title", "title_set", "kind", "platform", "section", "text", "seconds", "project"):
                 setattr(i, k, getattr(f, k))
             i.text_hash, i.missing = text_hash, False
             for k, v in T.measure(f.text, f.platform, f.kind == "thread").items():

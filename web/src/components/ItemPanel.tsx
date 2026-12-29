@@ -183,7 +183,7 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
   return (
     <div className="item">
       <div className="item-main">
-        <h1>{item.title}</h1>
+        <Title item={item} actions={actions} also={others} subject={!!saved?.has_subject} />
         <p className="path">{item.path}{item.section ? ` › ${item.section}` : ''}</p>
         <div className="strip">
           <label>Post priority<PriorityPicker wide label="Post priority" value={item.post_priority} onPick={(level) => actions.priority({ target: 'items', ids: [item.id], which: 'post', level })} /></label>
@@ -353,6 +353,34 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
         </Dialog>
       )}
     </div>
+  );
+}
+
+/** Click it to give the post a title of your own. Without one, it comes from the text. */
+function Title({ item, actions, also, subject }: { item: Item; actions: Store['actions']; also: string; subject: boolean }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const save = async (title: string) => {
+    if (saving) return;
+    if (title.trim() === (item.title_set ? item.title : '') || (!item.title_set && title.trim() === item.title)) return setTyped(null);
+    setSaving(true);
+    if (await actions.setTitle(item.id, title)) setTyped(null);
+    setSaving(false);
+  };
+  if (typed === null) {
+    return <h1><button type="button" className="title-btn" aria-label={`${item.title}. Change the title`} data-tip="Click to change the title" onClick={() => setTyped(item.title)}>{item.title}</button></h1>;
+  }
+  return (
+    <form className="title-form" onSubmit={(e) => { e.preventDefault(); void save(typed); }}>
+      <input type="text" aria-label="Title" autoFocus maxLength={200} value={typed} onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setTyped(null); } }} />
+      <div className="line start">
+        <button type="submit" className="btn primary" disabled={saving}>Save title</button>
+        <button type="button" className="btn ghost" onClick={() => setTyped(null)}>Cancel</button>
+        {item.title_set && <button type="button" className="btn ghost" disabled={saving} onClick={() => void save('')}>Use the automatic title</button>}
+        <span className="muted">{subject ? 'Only for this app. The subject below is what gets posted.' : "Only for this app. It isn't posted."}{also && ` ${also} ${also.includes(' and ') ? 'share' : 'shares'} this text, and the title.`}</span>
+      </div>
+    </form>
   );
 }
 

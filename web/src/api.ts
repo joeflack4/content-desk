@@ -7,7 +7,7 @@ export class ApiError extends Error {
 
 type WithData<T = object> = Promise<{ data: Data } & T>;
 export interface Link { from: number; to: number; kind: LinkKind }
-export interface NewPost { platforms: Platform[]; subject: string; body: string }
+export interface NewPost { platforms: Platform[]; title: string; subject: string; body: string }
 export interface Settle { entries: [SettledKind, string][]; how: 'hide' | 'link' | 'open'; issue?: number }
 export interface Api {
   getData(): Promise<Data>;
@@ -20,6 +20,7 @@ export interface Api {
   priority(change: PriorityChange): WithData<{ message: string; undo: Undo }>;
   undo(undo: Undo): WithData;
   patchItems(patch: { ids: number[]; status?: Status; url?: string; platform?: Platform; audience?: Audience }): WithData<{ undo: Undo | null }>;
+  setTitle(id: number, title: string): WithData<{ message: string; undo: Undo }>;
   setItemIssues(id: number, issues: number[]): WithData;
   createBlast(blast: { name: string; description?: string; items?: number[]; audience?: Audience; project?: string }): WithData<{ id: number }>;
   patchBlast(id: number, patch: { name?: string; description?: string; audience?: Audience; project?: string }): WithData;
@@ -76,6 +77,7 @@ export const realApi: Api = {
   priority: (change) => call('POST', '/api/priority', change),
   undo: (undo) => call('POST', '/api/undo', { undo }),
   patchItems: (patch) => call('PATCH', '/api/items', patch),
+  setTitle: (id, title) => call('PUT', `/api/items/${id}/title`, { title }),
   setItemIssues: (id, issues) => call('PUT', `/api/items/${id}/issues`, { issues }),
   createBlast: (blast) => call('POST', '/api/blasts', blast),
   patchBlast: (id, patch) => call('PATCH', `/api/blasts/${id}`, patch),

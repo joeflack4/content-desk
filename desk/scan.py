@@ -35,6 +35,7 @@ class Found:
     seconds: float | None = None
     issues: list[int] = field(default_factory=list)
     project: str | None = None
+    title_set: bool = False
     also: list[str] = field(default_factory=list)   # other files that say when it changed
 
 
@@ -169,7 +170,7 @@ def folder_items(folder: str, paths: list[str], cfg: Config) -> list[Found]:
         if o == "support" or (isinstance(o, dict) and o.get("support")):
             return
         f.issues = numbers(o.get("issues")) or f.issues or base
-        f.title, f.kind = o.get("title", f.title), o.get("kind", f.kind)
+        f.title, f.title_set, f.kind = str(o.get("title") or f.title), bool(o.get("title")), o.get("kind", f.kind)
         f.project = project
         for p in o.get("platforms") or [o.get("platform", f.platform)]:
             key = f"{f.key}@{p}" if f.section else f.key

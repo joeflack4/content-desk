@@ -55,6 +55,7 @@ class Item(Base):
     path: Mapped[str]
     section: Mapped[str | None]
     title: Mapped[str]
+    title_set: Mapped[bool] = mapped_column(default=False, server_default="0")   # by hand, in content.yml. Else it comes from the text
     kind: Mapped[str]
     platform: Mapped[str]
     project: Mapped[str | None]
