@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Api } from './api';
 import { Blasts } from './components/Blasts';
 import { Chat } from './components/Chat';
@@ -20,25 +20,34 @@ import { useStore } from './store';
 const TABS = ['blasts', 'content', 'issues', 'unlinked'] as const;   // the first is what the app opens with
 type Tab = (typeof TABS)[number];
 const TAB_NAMES: Record<Tab, string> = { content: 'Content', issues: 'Issues', blasts: 'Blasts', unlinked: 'Unlinked' };
-/** `cards`: Blasts as panels instead of the table. */
-interface Route { tab: Tab; cards: boolean; id: number | null; full: boolean; chat: boolean }
+const SETTINGS = ['teams', 'team', 'account'] as const;
+export type SettingsPage = (typeof SETTINGS)[number];
+/** Asks first when there's text that isn't saved, then does it. */
+export type Ask = (then: () => void) => void;
+/** What the web version adds. Local: none of it. */
+export interface WebParts { bar: (ask: Ask) => ReactNode; page: (which: SettingsPage, ask: Ask) => ReactNode }
+const CHAT_OFF = "The chat isn't available on the web. It works in the local app";
+/** `cards`: Blasts as panels instead of the table. `settings`: a page of the web version, in place of the tabs. */
+interface Route { tab: Tab; cards: boolean; id: number | null; full: boolean; chat: boolean; settings?: SettingsPage }
 const CARDS = 'blasts-panel';
 const SCROLLS = '.page, .table-scroll';      // the part of a tab that scrolls
 
-function parseRoute(hash: string): Route {
+function parseRoute(hash: string, web = false): Route {
   const [tab, id, full, side] = hash.replace(/^#\/?/, '').split('/');
   const n = Number(id);
-  return { tab: TABS.includes(tab as Tab) ? (tab as Tab) : TABS[0], cards: tab === CARDS, id: id && Number.isInteger(n) ? n : null, full: full === 'full', chat: full === 'full' && side === 'chat' && tab !== 'issues' };
+  const route: Route = { tab: TABS.includes(tab as Tab) ? (tab as Tab) : TABS[0], cards: tab === CARDS, id: id && Number.isInteger(n) ? n : null, full: full === 'full', chat: !web && full === 'full' && side === 'chat' && tab !== 'issues' };
+  return web && SETTINGS.includes(tab as SettingsPage) ? { ...route, id: null, full: false, settings: tab as SettingsPage } : route;
 }
-const toHash = (r: Route) => `#/${r.tab === 'blasts' && r.cards ? CARDS : r.tab}${r.id === null ? '' : `/${r.id}${r.full ? `/full${r.chat && r.tab !== 'issues' ? '/chat' : ''}` : ''}`}`;
+const toHash = (r: Route) => r.settings ? `#/${r.settings}` : `#/${r.tab === 'blasts' && r.cards ? CARDS : r.tab}${r.id === null ? '' : `/${r.id}${r.full ? `/full${r.chat && r.tab !== 'issues' ? '/chat' : ''}` : ''}`}`;
 /** What the panel shows; leaving it can lose typed text. */
 const panelKey = (r: Route) => (r.id === null ? '' : r.tab === 'issues' ? `issue ${r.id}` : `item ${r.id}`);
 
-export function App({ api }: { api: Api }) {
+export function App({ api, web }: { api: Api; web?: WebParts }) {
+  const onWeb = !!web;
   const store = useStore(api);
   const { data, actions } = store;
-  const [route, setRoute] = useState<Route>(() => parseRoute(location.hash));
-  const [leaving, setLeaving] = useState<string | null>(null);
+  const [route, setRoute] = useState<Route>(() => parseRoute(location.hash, onWeb));
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);      // what waits for your answer about unsaved text
   const [help, setHelp] = useState(false);
   const [queries, setQueries] = useState<Record<Tab, string>>({ content: '', issues: '', blasts: '', unlinked: '' });
   const [lists, setLists] = useState<{ content: ListState; issues: ListState }>(() => ({ content: newListState(), issues: newListState() }));
@@ -52,21 +61,25 @@ export function App({ api }: { api: Api }) {
   routeRef.current = route;
   // Each tab comes back as you left it: the open panel, and how far you had scrolled.
   const last = useRef<Partial<Record<Tab, Route>>>({});
-  last.current[route.tab] = route;
+  if (!route.settings) last.current[route.tab] = route;
   const view = useRef<HTMLDivElement>(null);
   const scrolled = useRef<Partial<Record<Tab, number>>>({});
   const loaded = !!data;
-  useEffect(() => { view.current?.querySelector(SCROLLS)?.scrollTo({ top: scrolled.current[route.tab] ?? 0 }); }, [route.tab, route.full, loaded]);
+  useEffect(() => { view.current?.querySelector(SCROLLS)?.scrollTo({ top: scrolled.current[route.tab] ?? 0 }); }, [route.tab, route.full, route.settings, loaded]);
 
   const setContent = useCallback((c: (s: ListState) => ListState) => setLists((l) => ({ ...l, content: c(l.content) })), []);
   const setIssues = useCallback((c: (s: ListState) => ListState) => setLists((l) => ({ ...l, issues: c(l.issues) })), []);
 
   useEffect(() => {
     const change = () => {
-      const next = parseRoute(location.hash);
+      const next = parseRoute(location.hash, onWeb);
       const now = routeRef.current;
       if (guard.current?.dirty && panelKey(next) !== panelKey(now)) {
-        setLeaving(location.hash);
+        const hash = location.hash;
+        setLeaving(() => () => {
+          history.pushState(null, '', hash || `#/${TABS[0]}`);
+          setRoute(parseRoute(hash, onWeb));
+        });
         history.replaceState(null, '', toHash(now));
         return;
       }
@@ -74,9 +87,10 @@ export function App({ api }: { api: Api }) {
     };
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
-  }, []);
+  }, [onWeb]);
 
   const go = useCallback((r: Partial<Route>) => { location.hash = toHash({ ...routeRef.current, ...r }); }, []);
+  const ask = useCallback<Ask>((then) => { if (guard.current?.dirty) setLeaving(() => then); else then(); }, []);
   const open = useCallback((id: number) => go({ id }), [go]);
   const openItemFromIssues = useCallback((id: number) => go({ tab: 'content', id }), [go]);
   const close = useCallback(() => {
@@ -85,11 +99,10 @@ export function App({ api }: { api: Api }) {
     return true;
   }, [go]);
 
-  const leave = (hash: string) => {
+  const leave = (then: () => void) => {
     guard.current = null;
     setLeaving(null);
-    history.pushState(null, '', hash || `#/${TABS[0]}`);
-    setRoute(parseRoute(hash));
+    then();
   };
 
   useEffect(() => {
@@ -104,6 +117,7 @@ export function App({ api }: { api: Api }) {
       const hotkey = parseHotkey(e);
       if (!hotkey) return;
       const r = routeRef.current;
+      if (r.settings) return;
       const view = keys.current;
       if (hotkey.type === 'priority') {
         e.preventDefault();
@@ -143,14 +157,17 @@ export function App({ api }: { api: Api }) {
   const labels = useMemo(() => new Map(data?.labels.map((l) => [l.name, l]) ?? []), [data?.labels]);
 
   if (!data) {
+    // The settings pages need no content, so they're there also when it can't be read.
+    if (route.settings) return <div className="app"><header className="topbar"><a href={`#/${TABS[0]}`}>Back</a><span className="grow" />{web!.bar(ask)}</header><main>{web!.page(route.settings, ask)}</main></div>;
     return (
       <div className="splash">
+        {web?.bar(ask)}
         {store.loadError ? <><p role="alert">{store.loadError}</p><button type="button" className="btn" onClick={store.load}>Try again</button></> : <p>Loading…</p>}
       </div>
     );
   }
 
-  const { tab, id, full, chat } = route;
+  const { tab, id, full, chat, settings } = route;
   const item = tab !== 'issues' && id !== null ? data.items.find((i) => i.id === id) : undefined;
   const issue = tab === 'issues' && id !== null ? data.issues.find((i) => i.number === id) : undefined;
   const blast = blastFor(item?.blasts ?? [], picked);
@@ -166,12 +183,12 @@ export function App({ api }: { api: Api }) {
       <header className="topbar">
         <nav aria-label="Screens">
           {TABS.map((t) => (
-            <a key={t} href={toHash(last.current[t] ?? parseRoute(`#/${t}`))} aria-current={tab === t ? 'page' : undefined}>
+            <a key={t} href={toHash(last.current[t] ?? parseRoute(`#/${t}`))} aria-current={tab === t && !settings ? 'page' : undefined}>
               {TAB_NAMES[t]}{t === 'unlinked' && badge > 0 && <span className="badge" aria-label={`${badge} not linked`}>{badge}</span>}
             </a>
           ))}
         </nav>
-        <input ref={search} className="search" type="search" aria-label={`Search ${TAB_NAMES[tab].toLowerCase()}`} placeholder="Search   /" value={query}
+        <input ref={search} className="search" type="search" hidden={!!settings} aria-label={`Search ${TAB_NAMES[tab].toLowerCase()}`} placeholder="Search   /" value={query}
           onChange={(e) => setQueries((q) => ({ ...q, [tab]: e.target.value }))}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); if (query) setQueries((q) => ({ ...q, [tab]: '' })); else e.currentTarget.blur(); } }} />
         <div className="github" role="status">
@@ -187,15 +204,17 @@ export function App({ api }: { api: Api }) {
           </Popover>
         </div>
         <button type="button" className="icon-btn help" aria-label="Keyboard shortcuts" data-tip="Keyboard shortcuts (?)" onClick={() => setHelp(true)}>?</button>
+        {web?.bar(ask)}
       </header>
 
       <main>
-        <div className="view" hidden={isFull} ref={view} onScrollCapture={(e) => { const el = e.target as HTMLElement; if (!isFull && el.matches(SCROLLS)) scrolled.current[tab] = el.scrollTop; }}>
+        {settings && web!.page(settings, ask)}
+        {!settings && <div className="view" hidden={isFull} ref={view} onScrollCapture={(e) => { const el = e.target as HTMLElement; if (!isFull && el.matches(SCROLLS)) scrolled.current[tab] = el.scrollTop; }}>
           {tab === 'content' && <Content {...list} state={lists.content} setState={setContent} />}
           {tab === 'issues' && <Issues {...list} state={lists.issues} setState={setIssues} />}
           {tab === 'blasts' && <Blasts {...page} api={api} unsaved={{ is: unsaved, save: async () => !guard.current || guard.current.save() }} moving={store.moving} cards={route.cards} setCards={(cards) => go({ cards })} />}
           {tab === 'unlinked' && <Unlinked {...page} />}
-        </div>
+        </div>}
         {(item || issue) && (
           <Panel full={isFull} width={width} setWidth={setWidth} close={() => close()} toggleFull={() => go({ full: !full, chat: false })} className={chat && item ? 'chatting' : ''}
             tabs={item && <>
@@ -203,14 +222,14 @@ export function App({ api }: { api: Api }) {
               {isFull
               ? <div className="segmented" role="tablist" aria-label="On the right">
                 <button type="button" role="tab" aria-selected={!chat} onClick={() => go({ chat: false })}>About</button>
-                <button type="button" role="tab" aria-selected={chat} onClick={() => go({ chat: true })}>Chat</button>
+                <button type="button" role="tab" aria-selected={chat} aria-disabled={onWeb || undefined} data-tip={onWeb ? CHAT_OFF : undefined} onClick={() => { if (!onWeb) go({ chat: true }); }}>Chat</button>
               </div>
-              : <button type="button" className="btn" data-tip="Ask Claude about this blast, or for a change. Opens the full page" onClick={() => go({ full: true, chat: true })}><Icon name="chat" /> Chat</button>}
+              : <button type="button" className="btn" aria-disabled={onWeb || undefined} data-tip={onWeb ? CHAT_OFF : 'Ask Claude about this blast, or for a change. Opens the full page'} onClick={() => { if (!onWeb) go({ full: true, chat: true }); }}><Icon name="chat" /> Chat</button>}
             </>}
             label={item ? 'Post' : 'Issue'} title={<span className="muted">{item ? item.title : `#${issue!.number}`}</span>}>
             {item && <ItemPanelBody key={item.id} item={item} data={data} labels={labels} api={api} store={store} guard={guard} close={close} about={!chat} onUnsaved={setUnsaved}
               openItem={(n) => (tab === 'issues' ? openItemFromIssues(n) : open(n))} />}
-            {item && <Chat item={item} data={data} api={api} store={store} blast={blast} pickBlast={setPicked} hidden={!chat} unsaved={unsaved} save={() => void guard.current?.save()} />}
+            {item && !onWeb && <Chat item={item} data={data} api={api} store={store} blast={blast} pickBlast={setPicked} hidden={!chat} unsaved={unsaved} save={() => void guard.current?.save()} />}
             {issue && <IssuePanelBody key={issue.number} issue={issue} data={data} labels={labels} actions={actions} openItem={openItemFromIssues} />}
           </Panel>
         )}
@@ -233,7 +252,7 @@ export function App({ api }: { api: Api }) {
           <div className="dialog-actions">
             <button type="button" className="btn ghost" onClick={() => setLeaving(null)}>Keep editing</button>
             <button type="button" className="btn danger" onClick={() => leave(leaving)}>Discard</button>
-            <button type="button" className="btn primary" onClick={async () => { const to = leaving; if (await guard.current?.save()) leave(to); else setLeaving(null); }}>Save</button>
+            <button type="button" className="btn primary" onClick={async () => { const then = leaving; if (await guard.current?.save()) leave(then); else setLeaving(null); }}>Save</button>
           </div>
         </Dialog>
       )}

@@ -1,3 +1,4 @@
+import importlib.util
 import os
 import subprocess
 import tempfile
@@ -6,6 +7,9 @@ from pathlib import Path
 ROOT = Path(tempfile.mkdtemp(prefix="desk-test-")).resolve()
 os.environ.update(DESK_REPO=str(ROOT / "repo"), DESK_DATA=str(ROOT / "data"), DESK_NO_GITHUB="1")
 os.environ.pop("DESK_CHAT_MODEL", None)
+# The web version's tests need its packages: `uv run --extra web pytest`.
+if not all(importlib.util.find_spec(m) for m in ("psycopg", "argon2", "cryptography")):
+    collect_ignore = ["web"]
 SETTINGS = """github: sam/content
 name: Sam
 hide_label: content-desk

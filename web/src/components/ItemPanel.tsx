@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { ApiError, type Api } from '../api';
 import { onDisk } from '../logic/chat';
+import { onWeb } from '../scope';
 import { counts, splitThread } from '../logic/count';
 import { AUDIENCE_NAMES, AUDIENCES, cap, isDone, LEVEL_NAMES, PLATFORM_NAMES, STATUSES, WRITTEN } from '../logic/fields';
 import { toHtml, toPreview } from '../markdown';
@@ -9,7 +10,7 @@ import type { Audience, Data, Item, ItemText, Label, LinkKind, Platform, Status 
 import { issueOptions } from './Content';
 import { PostAll, PostTo } from './Post';
 import { NewVersion, Versions, type Draft } from './Versions';
-import { Dialog, fmtSeconds, Icon, LabelChip, Popover, PriorityPicker, SearchList } from './ui';
+import { Dialog, fmtSeconds, Icon, LabelChip, Popover, PriorityPicker, SearchList, FileLink } from './ui';
 
 export interface Guard { dirty: boolean; save: () => Promise<boolean> }
 
@@ -275,7 +276,8 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
             </p>
             {saved.previews.length > 0 && (
               <div className="media">
-                {saved.previews.map((path) => (/\.(mp4|mov|webm|m4v)($|&|\?)/i.test(path)
+                {saved.previews.map((path) => (onWeb() ? <FileLink key={path} address={path} />
+                  : /\.(mp4|mov|webm|m4v)($|&|\?)/i.test(path)
                   ? <video key={path} controls preload="metadata" src={api.fileUrl(path)} />
                   : <a key={path} href={api.fileUrl(path)} target="_blank" rel="noreferrer"><img src={api.fileUrl(path)} alt={decodeURIComponent(path).split('/').pop()} loading="lazy" /></a>))}
               </div>

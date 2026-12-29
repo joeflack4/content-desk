@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AUDIENCE_NAMES, AUDIENCES, LEVEL_NAMES, LEVELS, type Option } from '../logic/fields';
+import { fileName, linkable } from '../scope';
 import type { Audience, Label, Level } from '../types';
 
 const PATHS = {
@@ -14,6 +15,7 @@ const PATHS = {
   plus: 'M8 3v10M3 8h10',
   drag: 'M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01',
   chat: 'M3 3h10v7.5H7.5L4.5 13v-2.5H3z',
+  user: 'M8 8a2.75 2.75 0 100-5.5A2.75 2.75 0 008 8zM3 13.5C3 11 5.2 9.8 8 9.8s5 1.2 5 3.7',
   send: 'M8 13V3M4 7l4-4 4 4',
   stop: 'M5 5h6v6H5z',
   sync: 'M13 8a5 5 0 01-8.7 3.4M3 8a5 5 0 018.7-3.4M11.5 2v3h-3M4.5 14v-3h3',
@@ -222,6 +224,11 @@ export function Dialog({ title, onClose, className, children }: { title: string;
       {children}
     </dialog>
   );
+}
+
+/** A file on the web, where nothing is loaded. */
+export function FileLink({ address }: { address: string }) {
+  return linkable(address) ? <a href={address} target="_blank" rel="noreferrer">{fileName(address)}</a> : <span className="muted">{fileName(address)} (not shown on the web)</span>;
 }
 
 export const fmtDate = (iso: string) => {
