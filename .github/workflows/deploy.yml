@@ -57,28 +57,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions: {contents: read, id-token: write}
-    env:
-      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT }}/content-desk/web:${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      # Built before signing in to Google, so that nothing in a build can find credentials
-      - run: docker build -t "$IMAGE" .
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_AS }}
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      # Google builds the Dockerfile. The app has its own sign-in, so the address is open
       - name: Deploy
         env:
           SECRETS: ${{ vars.APP_SECRETS }}
           MAIL_FROM: ${{ vars.MAIL_FROM }}
+          P: ${{ vars.GCP_PROJECT }}
         run: |
           set -euo pipefail
-          gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
-          docker push -q "$IMAGE"
-          gcloud run deploy content-desk --image "$IMAGE" --project "${{ vars.GCP_PROJECT }}" --region "${{ vars.GCP_REGION }}" \
-            --service-account "${{ vars.GCP_RUN_AS }}" --min-instances 0 --max-instances 1 --concurrency 40 --cpu 1 --memory 512Mi --port 8080 --timeout 120 \
+          gcloud run deploy content-desk --source . --project "$P" --region "${{ vars.GCP_REGION }}" \
+            --build-service-account "projects/$P/serviceAccounts/${{ vars.GCP_BUILD_AS }}" --service-account "${{ vars.GCP_RUN_AS }}" \
+            --no-invoker-iam-check --min-instances 0 --max-instances 1 --concurrency 40 --cpu 1 --memory 512Mi --timeout 120 \
             --set-env-vars "^|^APP_URL=${{ vars.APP_URL }}|MAIL_FROM=$MAIL_FROM" --set-secrets "$SECRETS" --quiet
       - name: Look at the live app
         run: |
