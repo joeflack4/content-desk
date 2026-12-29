@@ -2,7 +2,7 @@ import json
 import random
 
 import pytest
-from conftest import REPO, write
+from conftest import PLAN, REPO, new_database, write
 from fastapi.testclient import TestClient
 
 from desk import backup, cli, db, order, planning, sync
@@ -74,11 +74,11 @@ def test_the_first_order_comes_from_the_priority_then_from_the_database(c):
     with db.session() as s:                       # as after the update that adds the column
         for b in order.arrange(s):
             b.manual, b.waiting, b.new_until, b.placed_for = None, False, None, None
-        planning.PATH.write_text(json.dumps({k: v for k, v in json.loads(planning.PATH.read_text()).items() if k != "manual_order"}))
+        PLAN.write_text(json.dumps({k: v for k, v in json.loads(PLAN.read_text()).items() if k != "manual_order"}))
     with client() as fresh:
         assert now(fresh) == ["b", "e", "a", "c", "d", "none"]
     sync.run()
-    assert json.loads(planning.PATH.read_text())["manual_order"] == ["b", "e", "a", "c", "d", "none"]
+    assert json.loads(PLAN.read_text())["manual_order"] == ["b", "e", "a", "c", "d", "none"]
 
 
 def test_moving_renumbers_the_rest_and_stays(c):
@@ -94,11 +94,7 @@ def test_moving_renumbers_the_rest_and_stays(c):
     assert now(c) == ["b2", "b3", "b4", "b5", "b6", "b7", "b9", "b8", "b10", "b1"]      # back to 8. The other move stays
     # A new database, made from the file, has the same order.
     kept = now(c)
-    db._engine.dispose()
-    db._engine = None
-    for f in db.DATA.glob("content.db*"):
-        f.unlink()
-    db.migrate()
+    new_database()
     sync.run()
     assert now(c) == kept
 
@@ -161,14 +157,14 @@ def test_a_priority_that_is_set_after_making_the_blast_still_counts(c):
     assert now(c) == ["l1", "new", "l2", "l4"]
     level(c, 4, id_, target="blasts")
     assert now(c) == ["l1", "l2", "l4", "new"]
-    assert json.loads(planning.PATH.read_text())["manual_order"] == ["l1", "l2", "l4", "new"]
+    assert json.loads(PLAN.read_text())["manual_order"] == ["l1", "l2", "l4", "new"]
 
 
 def test_after_its_first_day_a_priority_moves_nothing(c):
     for n in (2, 3, 4):
         blast(c, f"l{n}", n)
     old()
-    assert "new_until" not in planning.PATH.read_text()
+    assert "new_until" not in PLAN.read_text()
     level(c, 1, item(c, 4))
     assert now(c) == ["l2", "l3", "l4"]
 
@@ -227,11 +223,7 @@ def test_a_new_blast_is_still_new_in_another_database(c):
         blast(c, f"l{n}", n)
     old()
     blast(c, "new", 6)
-    db._engine.dispose()
-    db._engine = None
-    for f in db.DATA.glob("content.db*"):
-        f.unlink()
-    db.migrate()
+    new_database()
     sync.run()
     assert now(c) == ["l1", "l2", "l4", "new"]
     level(c, 1, item(c, 6))
@@ -269,7 +261,7 @@ def test_several_finished_at_once_come_back_together(c):
         blast(c, f"b{n}", n)
     r = status(c, "posted", 1, 2, 4)
     assert now(c) == ["b3", "b5", "b1", "b2", "b4"]
-    assert json.loads(planning.PATH.read_text())["manual_order"] == now(c)
+    assert json.loads(PLAN.read_text())["manual_order"] == now(c)
     c.post("/api/undo", json={"undo": r["undo"]})
     assert now(c) == ["b1", "b2", "b3", "b4", "b5"]
 
@@ -299,7 +291,7 @@ def test_many_random_changes_keep_the_numbers_whole(c):
             name = rnd.choice(have)
             c.delete(f"/api/blasts/{next(b['id'] for b in c.get('/api/data').json()['blasts'] if b['name'] == name)}")
             assert now(c) == [x for x in have if x != name]
-        assert json.loads(planning.PATH.read_text())["manual_order"] == [b["slug"] for b in sorted(c.get("/api/data").json()["blasts"], key=lambda b: b["manual"])]
+        assert json.loads(PLAN.read_text())["manual_order"] == [b["slug"] for b in sorted(c.get("/api/data").json()["blasts"], key=lambda b: b["manual"])]
 
 
 def test_two_orders_from_two_computers():
@@ -312,9 +304,9 @@ def test_two_orders_from_two_computers():
 def test_an_order_from_git_with_mistakes_in_it(c):
     for n in "abcd":
         blast(c, n, 3)
-    d = json.loads(planning.PATH.read_text())
+    d = json.loads(PLAN.read_text())
     d["manual_order"] = ["d", "gone", "b", "d", "a"]                    # one twice, one unknown, one missing
-    planning.PATH.write_text(json.dumps(d))
+    PLAN.write_text(json.dumps(d))
     sync.run()
     assert now(c) == ["d", "b", "a", "c"]
     assert (REPO / "content-desk/planning.json").read_text().count('"c"') >= 1

@@ -2,17 +2,15 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
-from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import actions as A
-from . import order, scan
+from . import order, scan, space
 from . import text as T
 from .models import Blast, Item
-from .vocab import DATA, GROUP_OF, PLATFORM, REPO
+from .vocab import GROUP_OF, PLATFORM
 
 SOCIAL = "social-posts.md"
 WORDS = r"(?:linkedin|x|twitter|bluesky|medium)"
@@ -99,7 +97,7 @@ def split(s: Session, i: Item, body: str) -> None:
     own[old] = {**plain, "platforms": [x.platform for x in rest]}
     if plain or T.platforms_in(heading) != [i.platform]:
         own[f"{i.path[len(i.folder) + 1:]}#{label}"] = {**plain, "platform": i.platform}
-    (REPO / i.path).write_text(new)
+    space.current().files.write(i.path, new)
     scan.write_manifest(i.folder, m)
     i.key, i.section = f"{i.path}#{label}@{i.platform}", label
     reread(s)
@@ -115,14 +113,14 @@ def write(s: Session, folder: str, title: str, platforms: list[str], subject: st
         raise A.Problem("This can't have a version for that platform" if len(platforms) < 2 else "An article for Medium has a text of its own")
     if not body:
         raise A.Problem("The text is empty")
-    m = scan.manifest(folder)
+    files, m = space.current().files, scan.manifest(folder)
     own = entries(m)
     entry: dict = {}
     if platforms == ["medium"]:
         if not subject:
             raise A.Problem("An article needs a subject")
         names = (x for k in range(1, 99) for x in (("blog-post.md", "article.md", "medium-article.md") if k == 1 else (f"medium-{k}-article.md",)))
-        name = next(x for x in names if not (REPO / folder / x).exists() and x not in own)
+        name = next(x for x in names if not files.exists(f"{folder}/{x}") and x not in own)
         path = f"{folder}/{name}"
         text = f"# {subject}\n\n{body}\n"
         p = T.find_article(text)
@@ -131,14 +129,13 @@ def write(s: Session, folder: str, title: str, platforms: list[str], subject: st
         keys, entry["platform"] = [path], "medium"
     else:
         path = f"{folder}/{SOCIAL}"
-        raw = scan.read(path) if (REPO / path).exists() else f"# {title}: social posts\n"
+        raw = scan.read(path) if files.exists(path) else f"# {title}: social posts\n"
         heading, label = free(s, raw, path, [], " / ".join(PLATFORM[p]["name"] for p in platforms), *platforms)
         text = insert(raw, len(raw), 2, heading, label, body)
         name, keys = f"{SOCIAL}#{label}", [f"{path}#{label}@{p}" for p in platforms]
     if own_title := " ".join(own_title.split())[:200]:
         entry["title"] = own_title
-    fresh = not (REPO / folder).exists()
-    (REPO / folder).mkdir(parents=True, exist_ok=True)
+    fresh = not files.exists(folder)
     if fresh and numbers:
         m["issues"] = numbers
     elif numbers and numbers != scan.numbers(m.get("issues")):
@@ -149,7 +146,7 @@ def write(s: Session, folder: str, title: str, platforms: list[str], subject: st
         scan.write_manifest(folder, m if own else {k: v for k, v in m.items() if k != "items"})
     if fresh:
         scan.add_agents(folder)
-    (REPO / path).write_text(text)
+    files.write(path, text)
     reread(s)
     found = {i.key: i for i in s.scalars(select(Item).where(Item.key.in_(keys)))}
     if len(found) != len(keys):
@@ -193,7 +190,7 @@ def add_to_blast(s: Session, b: Blast, platforms: list[str], subject: str, body:
 
 
 def remove(s: Session, i: Item) -> str:
-    """Takes a text out of its file. A copy goes to the data folder's trash."""
+    """Takes a text out of its file. A copy goes to the trash."""
     if GROUP_OF[i.kind] != "written":
         raise A.Problem("Only written posts can be deleted here")
     raw = scan.read(i.path)
@@ -209,10 +206,8 @@ def remove(s: Session, i: Item) -> str:
         keep = bool(inside and inside.level > sec.level)          # posts under this heading need it
         gone = raw[sec.line:sec.end]
         new = raw[:sec.start if keep else sec.line] + ("\n" if keep else "") + raw[sec.end:]
-    trash = DATA / "trash"
-    trash.mkdir(parents=True, exist_ok=True)
-    copy = trash / f"{datetime.now():%Y%m%d-%H%M%S-%f} {i.path.replace('/', '_')}"
-    copy.write_text(gone)
+    files = space.current().files
+    copy = files.trash(i.path, gone)
     if rest:
         entry = own.get(name) if isinstance(own.get(name), dict) else {}
         own[name] = {**{k: v for k, v in entry.items() if k != "platform"}, "platforms": [x.platform for x in rest]}
@@ -221,10 +216,10 @@ def remove(s: Session, i: Item) -> str:
         if own.pop(name, None) is not None:
             scan.write_manifest(i.folder, m if own else {k: v for k, v in m.items() if k != "items"})
         if new is None:
-            (REPO / i.path).unlink()
+            files.delete(i.path)
         else:
-            (REPO / i.path).write_text(new)
+            files.write(i.path, new)
     s.delete(i)
     reread(s)
     A.queue_post_labels(s, touched)
-    return str(copy)
+    return copy

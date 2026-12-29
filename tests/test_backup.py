@@ -2,13 +2,14 @@ import json
 import subprocess
 
 import pytest
-from conftest import POSTS, REPO, ROOT, write
+from conftest import PLAN, POSTS, REPO, ROOT, write
 
 from desk import actions as A
 from desk import backup, chat, chat_tools, db, planning, sync
 from test_desk import ART, B, LI, client, state
 
 FILE = "content-desk/planning.json"
+pytestmark = pytest.mark.disk_only       # test_provider.py is the same for the web
 
 
 def git(*a, at=REPO):
@@ -99,7 +100,7 @@ def test_takes_the_commit_back_when_the_push_fails(pushed):
 
 def test_waits_when_the_checkout_is_busy(pushed):
     choose(LI, 1)
-    text = planning.PATH.read_text()
+    text = PLAN.read_text()
     git("switch", "-qc", "work")
     with pytest.raises(backup.Later, match="main branch"):
         backup.save()
@@ -114,7 +115,7 @@ def test_waits_when_the_checkout_is_busy(pushed):
     other_agent(pushed, ART, 6, also="posts/a/x.md")    # their new file is in the way of ours
     with pytest.raises(backup.Later):
         backup.save()
-    assert planning.PATH.read_text() == text and (REPO / "posts/a/x.md").read_text() == "x"
+    assert PLAN.read_text() == text and (REPO / "posts/a/x.md").read_text() == "x"
     (REPO / "posts/a/x.md").unlink()
     assert backup.save() is True and on_github()[ART]["post_priority"] == 6
 
@@ -162,10 +163,10 @@ def test_takes_over_what_is_new_on_github_but_never_over_a_changed_text(pushed):
     assert (REPO / "posts/new.md").exists() and state()[0][LI]["post_priority"] == 1 and state()[0][ART]["post_priority"] == 6
     write("posts/a/social-posts.md", new + "\nMine.\n")
     other_agent(pushed, ART, 5, also="posts/a/social-posts.md")
-    head, before = git("rev-parse", "HEAD"), planning.PATH.read_text()
+    head, before = git("rev-parse", "HEAD"), PLAN.read_text()
     r = press(["posts/a/social-posts.md"])[1]
     assert r.status_code == 409 and r.json()["detail"].startswith("posts/a/social-posts.md was also changed on GitHub")
-    assert (REPO / "posts/a/social-posts.md").read_text() == new + "\nMine.\n" and git("rev-parse", "HEAD") == head and planning.PATH.read_text() == before
+    assert (REPO / "posts/a/social-posts.md").read_text() == new + "\nMine.\n" and git("rev-parse", "HEAD") == head and PLAN.read_text() == before
 
 
 def test_the_button_takes_its_commit_back_when_the_push_fails(pushed):

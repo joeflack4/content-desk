@@ -12,9 +12,10 @@ import subprocess
 from . import actions as A
 from . import db, versions
 from .models import Issue, Item
-from .vocab import EXAMPLE, GITHUB, offline
+from .space import local
 
-OWNER = GITHUB.split("/")[0]
+HERE = local()
+OWNER = HERE.repo.split("/")[0]
 WORD, NUMBER = {"type": "string"}, {"type": "integer"}
 
 
@@ -36,7 +37,7 @@ LIST = [
 
 
 def gh(*args: str) -> str:
-    if offline() or EXAMPLE:
+    if HERE.offline or HERE.example:
         raise A.Problem("GitHub isn't set up, or is switched off for this run")
     try:
         r = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=40)
@@ -50,7 +51,7 @@ def gh(*args: str) -> str:
 
 
 def where(a: dict) -> list[str]:
-    repo = str(a.get("repo") or GITHUB.partition("/")[2]).removeprefix(f"{OWNER}/")
+    repo = str(a.get("repo") or HERE.repo.partition("/")[2]).removeprefix(f"{OWNER}/")
     if not re.fullmatch(r"[A-Za-z0-9][\w.-]*", repo):
         raise A.Problem(f"Give only the name of one of {OWNER}'s repos")
     return [str(int(a["number"])), "--repo", f"{OWNER}/{repo}"]
@@ -83,7 +84,7 @@ def run(turn, name: str, a: dict) -> str:
         turn.posts.add(id_)
         return f"Saved as post {id_}"
     if name == "read_issue":
-        if (offline() or EXAMPLE) and not a.get("repo"):
+        if (HERE.offline or HERE.example) and not a.get("repo"):
             with db.session() as s:
                 n = s.get(Issue, int(a["number"]))
                 return f"#{n.number} {n.title} ({n.state})\n\n{n.body}" if n else "There's no such issue"

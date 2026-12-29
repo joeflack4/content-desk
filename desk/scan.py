@@ -4,16 +4,14 @@ from __future__ import annotations
 import fnmatch
 import json
 import re
-import subprocess
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
 
+from . import space
 from . import text as T
 from .settings import FOLDER, Settings
-from .vocab import REPO
 
 MANIFEST = "content.yml"
 NOTE = "# Which GitHub issue this content belongs to: the first is the main one. See the README of Content Desk.\n"
@@ -48,7 +46,7 @@ class Config(Settings):
 
     @classmethod
     def load(cls) -> "Config":
-        return cls.read(REPO)
+        return space.current().read_settings(cls)
 
     def folder_of(self, path: str) -> str | None:
         """The piece of work a file belongs to. None: not content. '': nobody knows."""
@@ -66,61 +64,28 @@ class Config(Settings):
         return ""
 
 
-def git(*args: str) -> str:
-    return subprocess.run(["git", "-C", str(REPO), "-c", "core.quotepath=off", *args], check=True, capture_output=True, text=True).stdout
-
-
 def files(cfg: Config, only: list[str] | None = None) -> dict[str, tuple[str, int, int]]:
-    """{path: (folder, size, time)} for every tracked or new file that should be content. `only`: in these folders."""
-    out = {}
-    for path in git("ls-files", "-co", "--exclude-standard", "-z", "--", *(only or [])).split("\0"):
-        folder = cfg.folder_of(path) if path else None
-        if folder is None:
-            continue
-        try:
-            st = (REPO / path).stat()
-        except FileNotFoundError:
-            continue
-        out[path] = (folder, st.st_size, st.st_mtime_ns)
-    return out
+    """{path: (folder, size, version)} for every tracked or new file that should be content. `only`: in these folders."""
+    return {path: (folder, *v) for path, v in space.current().files.list(only).items() if (folder := cfg.folder_of(path)) is not None}
 
 
 def add_agents(only: str | None = None) -> list[str]:
     """Every content folder has an AGENTS.md that says where an agent finds its instructions. `only`: just this one."""
-    cfg = Config.load()
-    text = (REPO / cfg.agents_file).read_text() if cfg.agents_file else "".join(f"Read `{g}`, from the root of this repo.\n" for g in cfg.guides[:1])
-    new = [f for f in ([only] if only else sorted({v[0] for v in files(cfg).values() if v[0]})) if not (REPO / f / "AGENTS.md").exists()]
+    cfg, disk = Config.load(), space.current().files
+    text = disk.read(cfg.agents_file) if cfg.agents_file else "".join(f"Read `{g}`, from the root of this repo.\n" for g in cfg.guides[:1])
+    new = [f for f in ([only] if only else sorted({v[0] for v in files(cfg).values() if v[0]})) if not disk.exists(f"{f}/AGENTS.md")]
     for f in new:
-        (REPO / f / "AGENTS.md").write_text(text)
+        disk.write(f"{f}/AGENTS.md", text)
     return new
 
 
-def commit_dates(only: list[str] | None = None) -> dict[str, str]:
-    """{path: when it was last committed}. A file's own time is only when it was checked out."""
-    out: dict[str, str] = {}
-    if not git("rev-list", "-n1", "--all").strip():            # nothing committed yet
-        return out
-    when = ""
-    for line in git("log", "--format=%x01%cI", "--name-only", "--", *(only or [])).splitlines():
-        if line.startswith("\x01"):
-            when = datetime.fromisoformat(line[1:]).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        elif line:
-            out.setdefault(line, when)
-    return out
-
-
-def changed_files(only: list[str] | None = None) -> set[str]:
-    return {line[3:].strip('"') for line in git("status", "--porcelain", "-uall", "--", *(only or [])).splitlines()}
-
-
 def manifest(folder: str) -> dict:
-    p = REPO / folder / MANIFEST
-    d = yaml.safe_load(p.read_text()) if p.exists() else None
+    d = yaml.safe_load(space.current().files.get(f"{folder}/{MANIFEST}") or "")
     return d if isinstance(d, dict) else {}
 
 
 def write_manifest(folder: str, d: dict) -> None:
-    (REPO / folder / MANIFEST).write_text(NOTE + yaml.safe_dump(d, sort_keys=False, allow_unicode=True, default_flow_style=None, width=1000))
+    space.current().files.write(f"{folder}/{MANIFEST}", NOTE + yaml.safe_dump(d, sort_keys=False, allow_unicode=True, default_flow_style=None, width=1000))
 
 
 def numbers(v) -> list[int]:
@@ -128,7 +93,7 @@ def numbers(v) -> list[int]:
 
 
 def read(path: str) -> str:
-    return (REPO / path).read_text(encoding="utf-8", errors="replace")
+    return space.current().files.read(path)
 
 
 def script_text(raw: str) -> str:
@@ -148,10 +113,7 @@ def description_path(key: str, folder: str, path: str) -> str:
 
 
 def description(path: str) -> tuple[str, str]:
-    p = REPO / path
-    if not p.exists():
-        return "", ""
-    head, _, rest = p.read_text().strip().partition("\n")
+    head, _, rest = (space.current().files.get(path) or "").strip().partition("\n")
     return head.strip(), rest.strip()
 
 

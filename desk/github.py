@@ -1,37 +1,35 @@
-"""Talks to GitHub through the `gh` command, with as few calls as possible."""
+"""Reads issues from GitHub and changes labels, with as few calls as possible."""
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 
-from .vocab import EXAMPLE, GITHUB, LEVELS, POST_COLORS, PREFIX
-
-OWNER, _, NAME = GITHUB.partition("/")
+from . import space
+from .vocab import LEVELS, POST_COLORS, PREFIX
 
 
 class GithubError(Exception):
     pass
 
 
-def graphql(query: str, **variables) -> dict:
-    """One call. Raises GithubError in plain words, also when only part of it failed."""
-    try:
-        r = subprocess.run(["gh", "api", "graphql", "--input", "-"], input=json.dumps({"query": query, "variables": variables}), capture_output=True, text=True, timeout=90)
-    except FileNotFoundError:
-        raise GithubError("The gh command isn't installed") from None
-    except subprocess.TimeoutExpired:
-        raise GithubError("GitHub took too long to answer") from None
-    try:
-        d = json.loads(r.stdout or "{}")
-    except ValueError:
-        d = {}
-    text = " ".join(e.get("message", "") for e in d.get("errors", [])) or (r.stderr.strip() if r.returncode else "")
-    if text:
-        if "rate limit" in text.lower() or "RATE_LIMITED" in r.stdout:
+def checked(d: dict, problem: str = "") -> dict:
+    """The data in an answer. Raises GithubError in plain words, also when only part of it failed."""
+    errors = d.get("errors", [])
+    if text := " ".join(e.get("message", "") for e in errors) or problem:
+        if "rate limit" in text.lower() or "RATE_LIMITED" in json.dumps(errors):
             raise GithubError("GitHub's rate limit is used up for now")
         raise GithubError(f"GitHub said: {text[:300]}")
     return d["data"]
+
+
+def graphql(query: str, **variables) -> dict:
+    """One call: through the `gh` command, or the team's connection."""
+    return space.current().graphql(query, variables)
+
+
+def repo() -> dict[str, str]:
+    owner, _, name = space.current().repo.partition("/")
+    return {"owner": owner, "name": name}
 
 
 ISSUES = """query($owner:String!,$name:String!,$since:DateTime,$after:String){
@@ -46,25 +44,26 @@ BOARDS = """projectItems(first:10){nodes{id project{id} fieldValueByName(name:"P
 
 def example() -> dict:
     """issues.json of the demo, in the form that GitHub answers in."""
-    d = json.loads(Path(EXAMPLE).read_text())
+    here = space.current()
+    d = json.loads(Path(here.example).read_text())
     label = lambda n: {"id": n, "name": n, "color": d["labels"].get(n, ["ededed", ""])[0], "description": d["labels"].get(n, ["", ""])[1]}
     return {"labels": [*d["labels"], *(p + w for p in PREFIX.values() for w in LEVELS.values())],
-            "issues": [{**x, "id": str(x["number"]), "url": f"https://github.com/{GITHUB}/issues/{x['number']}", "labels": {"nodes": [label(n) for n in x["labels"]]}, "projectItems": {"nodes": []}} for x in d["issues"]]}
+            "issues": [{**x, "id": str(x["number"]), "url": f"https://github.com/{here.repo}/issues/{x['number']}", "labels": {"nodes": [label(n) for n in x["labels"]]}, "projectItems": {"nodes": []}} for x in d["issues"]]}
 
 
 def issues(since: str | None = None) -> tuple[list[dict], int]:
     """Issues with labels and board fields: all of them, or only the ones changed since then. Also how many calls it took."""
-    if EXAMPLE:
+    if space.current().example:
         return [] if since else example()["issues"], 0
     out, after, calls, boards = [], None, 0, BOARDS
     while True:
         calls += 1
         try:
-            page = graphql(ISSUES.replace("BOARDS", boards), owner=OWNER, name=NAME, since=since, after=after)["repository"]["issues"]
+            page = graphql(ISSUES.replace("BOARDS", boards), **repo(), since=since, after=after)["repository"]["issues"]
         except GithubError as e:
-            if not boards or "scope" not in str(e):
+            if not boards or not any(x in str(e) for x in ("scope", "not accessible")):
                 raise
-            boards = ""                  # `gh auth login` doesn't ask for project boards. Issues work without
+            boards = ""                  # `gh auth login` doesn't ask for project boards, and a GitHub App may not have them. Issues work without
             continue
         out += [{"projectItems": {"nodes": []}, **n} for n in page["nodes"]]
         if not page["pageInfo"]["hasNextPage"]:
@@ -79,9 +78,9 @@ SETTINGS = """query($owner:String!,$name:String!,$boards:[ID!]!){
 
 def settings(board_ids: list[str]) -> dict:
     """The ids needed to change things: {repo, labels: {name: id}, boards: {id: {field, title, options: [...]}}}."""
-    if EXAMPLE:
+    if space.current().example:
         return {"repo": "", "labels": {n: n for n in example()["labels"]}, "boards": {}}
-    d = graphql(SETTINGS, owner=OWNER, name=NAME, boards=board_ids)
+    d = graphql(SETTINGS, **repo(), boards=board_ids)
     boards = {p["id"]: {"field": p["field"]["id"], "title": p["title"], "number": p["number"], "options": p["field"]["options"]}
               for p in d["nodes"] if p and p.get("field")}
     return {"repo": d["repository"]["id"], "labels": {x["name"]: x["id"] for x in d["repository"]["labels"]["nodes"]}, "boards": boards}
@@ -98,7 +97,7 @@ def create_labels(repo: str, have: dict[str, str]) -> dict[str, str]:
 
 def change_labels(changes: list[dict]) -> None:
     """changes: {issue, add: [label ids], remove: [label ids], boards: [{project, item, field, option or None}]}. All in one call."""
-    if EXAMPLE:
+    if space.current().example:
         return
     parts = []
     for i, c in enumerate(changes):

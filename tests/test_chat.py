@@ -14,9 +14,11 @@ from test_desk import ART, B, BS, LI, X, client, state
 
 from desk import chat, chat_tools, sync
 from desk.api import app
-from desk.vocab import DATA
+from desk.chat import DATA
 
 SOCIAL = "posts/a/social-posts.md"
+
+pytestmark = pytest.mark.disk_only
 
 
 @pytest.fixture

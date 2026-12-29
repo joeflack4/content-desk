@@ -4,14 +4,15 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import datetime, timezone
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import actions, db, github, planning, push, scan
+from . import actions, db, github, planning, scan, space
 from . import text as T
 from .models import File, Issue, Item, ItemIssue, Label, LabelChange
-from .settings import FOLDER
-from .vocab import APP, GITHUB, PREFIX, REPO, level_from
+from .settings import APP
+from .space import CONFIG
+from .vocab import level_from
 
 
 def iso(mtime_ns: int) -> str:
@@ -22,14 +23,15 @@ def save_issues(s: Session, nodes: list[dict], calls: int, force: bool) -> dict:
     waiting = {(c.issue_number, c.which) for c in s.scalars(select(LabelChange))}
     labels = {x.name: x for x in s.scalars(select(Label))}
     by_node = {x.node_id: x for x in labels.values()}
+    known = {i.number: i for i in s.scalars(select(Issue).where(Issue.number.in_([n["number"] for n in nodes])))}
     changed = 0
     for n in nodes:
-        i = s.get(Issue, n["number"])
+        i = known.get(n["number"])
         if i and i.updated_at == n["updatedAt"] and not force:
             continue                                  # `since` includes the last one seen
         changed += 1
         if not i:
-            i = Issue(number=n["number"])
+            i = known[n["number"]] = Issue(number=n["number"])
             s.add(i)
         for x in n["labels"]["nodes"]:
             row = labels.get(x["name"]) or by_node.get(x["id"])   # the second: it was renamed
@@ -60,8 +62,9 @@ def scan_files(s: Session, force: bool, only: list[str] | None = None, back: boo
     """`only`: these content folders, and nothing else. `back`: a change by the chat is undone, so a post that's gone is the one that came back."""
     cfg = scan.Config.load()
     # A change to the reading code or to the settings means that everything has to be read again.
-    rules = T.digest("".join(p.read_text() for p in (APP / "desk/scan.py", APP / "desk/text.py", REPO / FOLDER / "config.yml") if p.exists()))
+    rules = T.digest("".join((APP / "desk" / x).read_text() for x in ("scan.py", "text.py")) + (space.current().files.get(CONFIG) or ""))
     force = force or (not only and db.get(s, "rules") != rules)
+    files = space.current().files
     now = scan.files(cfg, only)
     old = {f.path: f for f in s.scalars(select(File).where(File.folder.in_(only)) if only else select(File))}
     paths = [p for p, v in now.items() if force or p not in old or (old[p].folder, old[p].size, old[p].mtime) != v]
@@ -79,9 +82,10 @@ def scan_files(s: Session, force: bool, only: list[str] | None = None, back: boo
     for p, (folder, _, _) in now.items():
         members[folder].append(p)
 
-    dates = scan.commit_dates(only) if folders else {}
-    dirty = scan.changed_files(only) if folders else set()
+    dates = files.dates(only) if folders else {}
+    dirty = files.changed(only) if folders else set()
     rows = {i.key: i for i in s.scalars(select(Item))}
+    files.fetch([*(p for f in folders if f for p in members[f]), *(f"{f}/{scan.MANIFEST}" for f in folders if f)])
     found = {folder: scan.folder_items(folder, members[folder], cfg) for folder in folders if folder and members.get(folder)}
     keys = {f.key for fs in found.values() for f in fs}
     lost = [i for i in rows.values() if i.folder in folders and i.key not in keys and not i.missing]
@@ -130,11 +134,13 @@ def scan_files(s: Session, force: bool, only: list[str] | None = None, back: boo
 
 
 def run(force: bool = False, offline: bool = False) -> dict:
-    """GitHub first, then files, then decisions. If GitHub can't be reached, the rest still happens."""
+    """What's new elsewhere, then GitHub's issues, then files, then decisions. If the issues can't be read, the rest still happens."""
     out: dict = {"github": None, "error": None}
-    if GITHUB and not offline:
+    here = space.current()
+    here.files.pull(force)
+    if here.repo and not offline:
         try:
-            with push.TALKING:                        # no label change may go out between reading and saving
+            with here.talking:                        # no label change may go out between reading and saving
                 with db.session() as s:
                     since = None if force else db.get(s, "issues_since") or None
                 nodes, calls = github.issues(since)   # not holding the database: the app stays usable
