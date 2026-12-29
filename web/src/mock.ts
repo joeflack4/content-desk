@@ -72,7 +72,7 @@ export function makeData(): Data {
     const status: Status = pick(['draft', 'draft', 'draft', 'ready', 'ready', 'unlisted', 'posted', 'parked'] as const);
     const slug = `${topic.replace(/[^a-z]+/gi, '-').toLowerCase()}-${1 + int(9)}`;
     items.push({
-      id, number: id, audience: id % 3 ? 'devs' : 'users', key: `posts/${slug}/file-${id}`, group, kind, platform, status,
+      id, number: id, title_set: false, audience: id % 3 ? 'devs' : 'users', key: `posts/${slug}/file-${id}`, group, kind, platform, status,
       title: `${cap(topic)}${project ? ` (${project})` : ''}, ${kind === 'post' ? `${platform === 'x' ? 'X' : cap(platform)} post` : kind} ${id}`,
       post_priority: post, post_priority_from: post ? 'seed' : null,
       creation_priority: issue?.creation_priority ?? null,
@@ -310,6 +310,11 @@ export function createMockApi(): Api {
       setItems(ids, () => patch as Partial<Item>);
       return reply({ undo: patch.status ? before : null });
     },
+    setTitle: async (id, title) => {
+      const undo = data;
+      setItems([id], (i) => ({ title: title || i.text.split('\n')[0].slice(0, 80), title_set: !!title }));
+      return reply({ message: title ? 'Title changed' : 'The title comes from the text again', undo });
+    },
     setItemIssues: async (id, numbers) => {
       setItems([id], () => {
         const linked = data.issues.filter((i) => numbers.includes(i.number));
@@ -336,12 +341,12 @@ export function createMockApi(): Api {
       return reply({ message: `${name}: manual priority ${to}`, undo });
     },
     setBlastItems: async (id, list) => { setBlastItems(id, list); return reply({}); },
-    addPost: async (id, { platforms, subject, body }) => {
+    addPost: async (id, { platforms, title, subject, body }) => {
       const blast = data.blasts.find((b) => b.id === id)!;
       const like = data.items.find((i) => blast.items.includes(i.id)) ?? data.items[0];
       const ids = platforms.map((_, k) => Math.max(...data.items.map((i) => i.id)) + 1 + k);
       const kind = platforms[0] === 'medium' ? 'article' as const : 'post' as const;
-      data = { ...data, items: [...data.items, ...platforms.map((platform, k) => ({ ...like, id: ids[k], number: ids[k], key: `${blast.folder}/new-${ids[k]}`, platform, kind, group: 'written' as const, title: subject || body.split('\n')[0].slice(0, 80), text: body, chars: countChars(body, platform), words: countWords(body), seconds: null, url: null, posted_at: null, gaps: [], status: 'draft' as const, over_limit: false,
+      data = { ...data, items: [...data.items, ...platforms.map((platform, k) => ({ ...like, id: ids[k], number: ids[k], key: `${blast.folder}/new-${ids[k]}`, platform, kind, group: 'written' as const, title: title || subject || body.split('\n')[0].slice(0, 80), title_set: !!title, text: body, chars: countChars(body, platform), words: countWords(body), seconds: null, url: null, posted_at: null, gaps: [], status: 'draft' as const, over_limit: false,
         folder: blast.folder!, section: kind === 'article' ? null : platform, path: `${blast.folder}/${kind === 'article' ? 'blog-post' : 'social-posts'}.md`, blasts: [], links: [], updated_at: new Date().toISOString() }))] };
       setBlastItems(id, [...data.blasts.find((b) => b.id === id)!.items, ...ids]);
       return reply({ ids });

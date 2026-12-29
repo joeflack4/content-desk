@@ -61,6 +61,27 @@ def reread(s: Session) -> None:
     scan_files(s, False)
 
 
+def set_title(s: Session, i: Item, title: str) -> tuple[str, dict]:
+    """A title of your own, in content.yml. Empty: the one that comes from the text. Posts that share a text share it too."""
+    title = " ".join(title.split())
+    if len(title) > 200:
+        raise A.Problem("A title can have up to 200 characters")
+    was = i.title if i.title_set else ""
+    m, name = scan.manifest(i.folder), A.manifest_name(i)
+    own = entries(m)
+    entry = own.get(name) or {}
+    if not isinstance(entry, dict):
+        raise A.Problem(f"Change {i.folder}/content.yml by hand")
+    entry = {**{k: v for k, v in entry.items() if k != "title"}, **({"title": title} if title else {})}
+    own.pop(name, None)
+    if entry:
+        own[name] = entry
+    if title != was:
+        scan.write_manifest(i.folder, m if own else {k: v for k, v in m.items() if k != "items"})
+        reread(s)
+    return ("Title changed" if title else "The title comes from the text again"), {"title": [i.id, was]}
+
+
 def split(s: Session, i: Item, body: str) -> None:
     """Gives a post that shares its text with other platforms a text of its own. Theirs stays."""
     raw = scan.read(i.path)
@@ -86,7 +107,7 @@ def split(s: Session, i: Item, body: str) -> None:
         A.set_link(s, i.id, x.id, "version_of", True)
 
 
-def write(s: Session, folder: str, title: str, platforms: list[str], subject: str, body: str, numbers: list[int]) -> list[Item]:
+def write(s: Session, folder: str, title: str, platforms: list[str], subject: str, body: str, numbers: list[int], own_title: str = "") -> list[Item]:
     """Puts a new text in this folder. Several platforms: they share it, under one heading. Returns a post for each."""
     subject, body = " ".join(subject.split()), body.replace("\r\n", "\n").strip()
     platforms = [p for p in ("linkedin", "x", "bluesky", "medium") if p in platforms] if set(platforms) <= {"linkedin", "x", "bluesky", "medium"} else []
@@ -114,6 +135,8 @@ def write(s: Session, folder: str, title: str, platforms: list[str], subject: st
         heading, label = free(s, raw, path, [], " / ".join(PLATFORM[p]["name"] for p in platforms), *platforms)
         text = insert(raw, len(raw), 2, heading, label, body)
         name, keys = f"{SOCIAL}#{label}", [f"{path}#{label}@{p}" for p in platforms]
+    if own_title := " ".join(own_title.split())[:200]:
+        entry["title"] = own_title
     fresh = not (REPO / folder).exists()
     (REPO / folder).mkdir(parents=True, exist_ok=True)
     if fresh and numbers:
@@ -151,7 +174,7 @@ def join(s: Session, b: Blast, new: list[Item]) -> None:
     A.set_blast_items(s, b, [x.item_id for x in b.items if not x.item.missing] + [i.id for i in new])
 
 
-def add_to_blast(s: Session, b: Blast, platforms: list[str], subject: str, body: str) -> list[Item]:
+def add_to_blast(s: Session, b: Blast, platforms: list[str], subject: str, body: str, title: str = "") -> list[Item]:
     """A new post in a blast. It takes over the issues of the posts beside it, and the blast's post priority."""
     here = [x.item for x in b.items if not x.item.missing]
     folder, _ = A.home(b, A.new_parent(A.live(s), scan.Config.load()))
@@ -160,7 +183,7 @@ def add_to_blast(s: Session, b: Blast, platforms: list[str], subject: str, body:
     beside = [i for i in here if i.folder == folder and GROUP_OF[i.kind] == "written"]
     numbers = [x.issue_number for x in beside[0].issues] if beside else list(dict.fromkeys(i.issues[0].issue_number for i in here if i.issues))
     level = order.levels(s).get(b.id)
-    new = write(s, folder, b.name, platforms, subject, body, numbers)
+    new = write(s, folder, b.name, platforms, subject, body, numbers, title)
     if level:
         for i in new:
             i.post_priority, i.post_priority_from = int(level + 0.5), "blast"

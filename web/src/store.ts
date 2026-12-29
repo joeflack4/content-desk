@@ -99,6 +99,7 @@ export function useStore(api: Api) {
           .then((r) => { toast({ message: done ? `Marked done: ${what}` : `Not done any more: ${what}`, undo: r.undo ?? undefined }); return true; }, () => false);
       },
       deleteItem: (id: number) => quiet(mutate(() => api.deleteItem(id))),
+      setTitle: (id: number, title: string) => mutate(() => api.setTitle(id, title)).then((r) => { toast({ message: r.message, undo: r.undo }); return true; }, () => false),
       setItemIssues: (id: number, issues: number[]) => quiet(mutate(() => api.setItemIssues(id, issues),
         (d) => ({ ...d, items: d.items.map((i) => (i.id === id ? { ...i, issues } : i)) }))),
       createBlast: (blast: Parameters<Api['createBlast']>[0]) => mutate(() => api.createBlast(blast)).then((r) => r.id, () => null),
