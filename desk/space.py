@@ -7,8 +7,7 @@ from __future__ import annotations
 import threading
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
-from pathlib import Path
-from typing import Iterable, Iterator, Protocol, TypeVar
+from typing import Iterable, Protocol, TypeVar
 
 from sqlalchemy.orm import Session
 
@@ -50,7 +49,7 @@ class Files(Protocol):
     def commit(self, paths: list[str], message: str) -> bool: ...      # these and no others. True: pushed too
     def save_decisions(self) -> bool: ...                              # the same for planning.json. True: something was pushed
     def pull(self, force: bool = False) -> None: ...                   # takes over what's new elsewhere
-    def media(self, path: str) -> Path | tuple[Iterator[bytes], int] | None: ...   # a picture or video: where it is, or its bytes and size
+    def link(self, path: str) -> str | None: ...                       # where to see it, if that's somewhere else
 
 
 class Space:
@@ -59,6 +58,7 @@ class Space:
     offline: bool = True               # GitHub isn't set up, or is switched off
     example: str | None = None         # the demo: a file that stands in for GitHub
     place: str = ""                    # the content folder, in the words of a prompt
+    shows_media: bool = False          # it can open pictures and videos itself. Else the page gets links
     talking: threading.Lock            # one conversation with GitHub at a time
 
     @property
@@ -75,6 +75,10 @@ class Space:
 
     def session(self):
         """One change to the database: saved at the end, or not at all."""
+        raise NotImplementedError
+
+    def sync(self, force: bool) -> dict:
+        """What the Sync button does. See sync.run."""
         raise NotImplementedError
 
     def graphql(self, query: str, variables: dict) -> dict:
@@ -94,7 +98,7 @@ _now: ContextVar[Space | None] = ContextVar("space", default=None)
 _local: Space | None = None
 _making = threading.Lock()
 _web = False
-OPEN: ContextVar[tuple[Space, Session] | None] = ContextVar("open", default=None)      # a team's session that's open here. See web/team.py
+OPEN: ContextVar[tuple[int, Session] | None] = ContextVar("open", default=None)      # (team, its session) that's open here. See web/team.py
 
 
 def local() -> Space:

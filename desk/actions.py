@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from . import db, order, scan, space, unlinked
 from . import text as T
-from .models import Blast, BlastItem, File, Issue, Item, ItemIssue, ItemLink, Label, LabelChange
+from .models import Blast, BlastItem, File, Issue, Item, ItemIssue, ItemLink, Label, LabelChange, SyncState
 from .space import Conflict, Problem
 from .vocab import AUDIENCES, GROUP_OF, LEVEL_NAMES, LEVELS, LINK_KINDS, PLATFORM, PLATFORMS, PREFIX, STATUSES, level_from
 
@@ -84,6 +84,10 @@ def data(s: Session) -> dict:
     cover = unlinked.coverage(s, items, bool(here.repo))
     linked_files = cover.pop("linked")
     parent = new_parent(items, scan.Config.load())
+    video = {i.id: scan.description_path(i.key, i.folder, i.path) for i in items if GROUP_OF[i.kind] == "video"}
+    here.files.fetch(video.values())
+    state = dict(s.execute(select(SyncState.key, SyncState.value).where(SyncState.key.in_(["github_error", "last_sync", "last_push", "backup_error"]))).all())
+    _held = list(s.scalars(select(Item).where(Item.missing, Item.id.in_(select(BlastItem.item_id)))))     # so that the blasts below don't load them one by one
     rows = []
     for i in items:
         numbers = [x.issue_number for x in i.issues]
@@ -94,7 +98,7 @@ def data(s: Session) -> dict:
             "post_priority": i.post_priority, "post_priority_from": i.post_priority_from, "creation_priority": main.creation_priority if main else None,
             "issues": numbers, "labels": sorted({x for k in known for x in plain(k)}), "project": next((p for k in known if (p := project(k))), None) or i.project,
             "effort": main.effort if main else None, "blasts": [b.blast_id for b in i.blasts], "links": links[i.id], "folder": i.folder, "path": i.path, "section": i.section,
-            "words": i.words, "chars": i.chars, "over_limit": i.over_limit, "no_description": GROUP_OF[i.kind] == "video" and not scan.description(scan.description_path(i.key, i.folder, i.path))[1], "gaps": i.gaps, "seconds": i.seconds, "url": i.url, "posted_at": i.posted_at, "updated_at": i.updated_at, "text": i.text})
+            "words": i.words, "chars": i.chars, "over_limit": i.over_limit, "no_description": i.id in video and not scan.description(video[i.id])[1], "gaps": i.gaps, "seconds": i.seconds, "url": i.url, "posted_at": i.posted_at, "updated_at": i.updated_at, "text": i.text})
     out_issues = [{
         "number": n, "title": i.title, "state": i.state, "url": i.url, "body": i.body, "labels": plain(i), "creation_priority": i.creation_priority,
         "post_priority": wanted_post(n, i, holds[n]), "effort": i.effort, "project": project(i), "setup": any(x.name == "setup" for x in i.labels),
@@ -107,7 +111,7 @@ def data(s: Session) -> dict:
             **cover,
             "ideas_without_content": [x["number"] for x in out_issues if x["state"] == "open" and not x["setup"] and not x["items"]],
             "files": s.scalar(select(func.count()).select_from(File))},
-        "github": {"waiting": s.scalar(select(func.count(func.distinct(LabelChange.issue_number)))), "error": db.get(s, "github_error") or None, "last_sync": db.get(s, "last_sync") or None, "last_push": db.get(s, "last_push") or None, "backup_error": db.get(s, "backup_error") or None},
+        "github": {"waiting": s.scalar(select(func.count(func.distinct(LabelChange.issue_number)))), "error": state.get("github_error") or None, **{k: state.get(k) or None for k in ("last_sync", "last_push", "backup_error")}},
         "platforms": PLATFORMS}
 
 
@@ -115,23 +119,25 @@ def data(s: Session) -> dict:
 def seed(s: Session) -> int:
     """A new post starts with the priority of its main issue. Clips aren't posted on their own, so they get none."""
     n = 0
-    for i in live(s):
-        if i.post_priority is None and i.post_priority_from is None and i.kind != "clip" and i.status != "parked" and i.issues:
-            issue = s.get(Issue, i.issues[0].issue_number)
-            level = issue and (issue.post_priority or issue.creation_priority)
-            if level:
-                i.post_priority, i.post_priority_from = level, "seed"
-                n += 1
+    new = [i for i in live(s) if i.post_priority is None and i.post_priority_from is None and i.kind != "clip" and i.status != "parked" and i.issues]
+    issues = {x.number: x for x in s.scalars(select(Issue).where(Issue.number.in_({i.issues[0].issue_number for i in new})))} if new else {}
+    for i in new:
+        issue = issues.get(i.issues[0].issue_number)
+        level = issue and (issue.post_priority or issue.creation_priority)
+        if level:
+            i.post_priority, i.post_priority_from = level, "seed"
+            n += 1
     s.flush()
     return n
 
 
 def queue(s: Session, number: int, which: str, level: int | None) -> None:
     """Writes down a label change to send, or drops one that isn't needed any more."""
-    issue = s.get(Issue, number)
-    if not issue:
-        return
-    row = s.scalar(select(LabelChange).where(LabelChange.issue_number == number, LabelChange.which == which))
+    if issue := s.get(Issue, number):
+        queue_one(s, issue, which, level, s.scalar(select(LabelChange).where(LabelChange.issue_number == number, LabelChange.which == which)))
+
+
+def queue_one(s: Session, issue: Issue, which: str, level: int | None, row: LabelChange | None) -> None:
     if level_from([x.name for x in issue.labels], which) == level:
         if row:
             s.delete(row)
@@ -139,16 +145,17 @@ def queue(s: Session, number: int, which: str, level: int | None) -> None:
         if row.level != level:
             row.level, row.created_at = level, db.now()
     else:
-        s.add(LabelChange(issue_number=number, which=which, level=level, created_at=db.now()))
+        s.add(LabelChange(issue_number=issue.number, which=which, level=level, created_at=db.now()))
     s.flush()
 
 
 def queue_post_labels(s: Session, numbers: set[int]) -> None:
+    if not numbers:
+        return
     holds = by_issue(live(s))
-    for n in numbers:
-        issue = s.get(Issue, n)
-        if issue:
-            queue(s, n, "post", wanted_post(n, issue, holds[n]))
+    waiting = {x.issue_number: x for x in s.scalars(select(LabelChange).where(LabelChange.which == "post"))}
+    for issue in list(s.scalars(select(Issue).where(Issue.number.in_(numbers)).order_by(Issue.number))):
+        queue_one(s, issue, "post", wanted_post(issue.number, issue, holds[issue.number]), waiting.get(issue.number))
 
 
 def issues_of(items: list[Item]) -> set[int]:
@@ -396,7 +403,9 @@ def get_text(s: Session, i: Item) -> dict:
     pictures = [f.path for f in s.scalars(select(File).where(File.folder == i.folder).order_by(File.path)) if Path(f.path).suffix.lower() in scan.MEDIA]
     if i.key != i.folder and GROUP_OF[i.kind] == "video":     # one of several in the folder: only its own
         pictures = [p for p in pictures if Path(p).stem.lower().startswith(Path(i.path).stem.lower())]
-    out["previews"] = pictures[:24]
+    here = space.current()
+    out["previews"] = pictures[:24] if here.shows_media else []
+    out["media"] = [] if here.shows_media else [{"path": p, "url": here.files.link(p)} for p in pictures[:24]]
     return out
 
 

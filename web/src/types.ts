@@ -95,7 +95,8 @@ export interface ItemText {
   script: string | null;       // videos: the spoken script (read-only)
   hash: string;                // send back when saving
   shared_with: number[];       // other items that use this same text, until it's changed for one of them
-  previews: string[];          // image or video files to show, as /api/file?path=...
+  previews: string[];          // image or video files to show, as /api/file?path=... Empty on the web
+  media: { path: string; url: string | null }[];   // on the web: the same files, as links to GitHub. null: the team isn't connected. Empty locally
 }
 /** One file that an answer changed. `diff`: each place that changed, word by word. `group`: undone together. */
 export interface ChatChange { id: string; path: string; created: boolean; undone: boolean; group: string | null; posts: string[] /* the platforms whose text changed, if it was through Content Desk */; diff: ['same' | 'del' | 'add', string][][] }

@@ -17,7 +17,7 @@ from pathlib import Path
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
-from . import backup, db, github, planning, settings
+from . import backup, db, github, planning, settings, sync
 from .backup import TEXT, Later
 from .space import PLAN, Space
 
@@ -77,8 +77,8 @@ class DiskFiles:
         copy.write_text(text)
         return str(copy)
 
-    def media(self, path: str) -> Path | None:
-        return self.root / path if (self.root / path).is_file() else None
+    def link(self, path: str) -> None:
+        return None
 
     def dates(self, only: list[str] | None = None) -> dict[str, str]:
         """A file's own time is only when it was checked out."""
@@ -205,6 +205,8 @@ class DiskFiles:
 
 
 class Local(Space):
+    shows_media = True
+
     def __init__(self):
         self.root, self.data = settings.content_folder(), settings.data_folder()
         self._settings = settings.Settings.read(self.root)       # a change to them counts after a restart
@@ -251,6 +253,9 @@ class Local(Space):
         with db.LOCK, Session(self.engine, expire_on_commit=False) as s:
             with s.begin():
                 yield s
+
+    def sync(self, force: bool) -> dict:
+        return sync.run(force=force, offline=self.offline)
 
     def graphql(self, query: str, variables: dict) -> dict:
         """Through the `gh` command, which is signed in already."""

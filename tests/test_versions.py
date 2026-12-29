@@ -3,7 +3,7 @@ import json
 
 import pytest
 import yaml
-from conftest import ARTICLE, PLAN, POSTS, REPO, ROOT, new_database, write
+from conftest import ARTICLE, PLAN, POSTS, REPO, new_database, trash, write
 from test_desk import ART, B, BS, LI, X, client, state
 
 from desk import sync
@@ -161,7 +161,7 @@ def test_deleting_takes_only_that_text_out_and_keeps_a_copy(gh):
         assert not (REPO / B).exists()
     sync.run(force=True)
     assert set(state()[0]) == {ART, BS}
-    copies = " ".join(p.read_text() for p in (ROOT / "data/trash").iterdir())
+    copies = " ".join(trash())
     assert "A post about feature A." in copies and "Text B is long" in copies
 
 

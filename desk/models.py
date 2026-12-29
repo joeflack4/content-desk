@@ -7,7 +7,12 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 LEVEL = "{0} IS NULL OR {0} BETWEEN 1 AND 6"
 
 
+# Postgres sorts by language unless it's told not to. SQLite never does, and planning.json is in that order.
+WORDS = String().with_variant(String(collation="C"), "postgresql")
+
+
 class Base(DeclarativeBase):
+    type_annotation_map = {str: WORDS}
     metadata = MetaData(naming_convention={"ix": "ix_%(column_0_label)s", "uq": "uq_%(table_name)s_%(column_0_name)s", "ck": "ck_%(table_name)s_%(constraint_name)s", "fk": "fk_%(table_name)s_%(column_0_name)s", "pk": "pk_%(table_name)s"})
 
 
@@ -19,7 +24,7 @@ class IssueLabel(Base):
 
 class Label(Base):
     __tablename__ = "labels"
-    name: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str] = mapped_column(primary_key=True)
     node_id: Mapped[str | None]
     color: Mapped[str] = mapped_column(default="888888")
     description: Mapped[str] = mapped_column(default="")
@@ -125,7 +130,7 @@ class File(Base):
     __tablename__ = "files"
     path: Mapped[str] = mapped_column(primary_key=True)
     folder: Mapped[str] = mapped_column(index=True)   # '' when it belongs to none
-    size: Mapped[int]
+    size: Mapped[int] = mapped_column(Integer().with_variant(BigInteger, "postgresql"))
     mtime: Mapped[int] = mapped_column(BigInteger)
     claimed: Mapped[bool] = mapped_column(default=True)
 

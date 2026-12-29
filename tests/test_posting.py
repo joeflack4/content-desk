@@ -85,6 +85,7 @@ def test_your_own_words_and_braces_in_a_post(app, monkeypatch):
     assert prompt(app, i["id"])[1] == f"/post-x {i['number']}: Type {{id}} or {{x}}\n"
 
 
+@pytest.mark.disk_only
 def test_the_setting(gh):
     read = lambda text: (write("content-desk/config.yml", SETTINGS + text), settings.Settings.read(settings.content_folder()).posting)[1]
     assert read("") == {"skills": {}, "post": "", "blast": ""}

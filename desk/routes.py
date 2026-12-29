@@ -3,18 +3,15 @@
 The shapes are in web/src/types.ts: change both together."""
 from __future__ import annotations
 
-import mimetypes
-from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, FastAPI
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import actions as A
-from . import backup, db, planning, posting, push, space, sync, unlinked, versions
-from .models import Blast, File, Item
-from .scan import MEDIA
+from . import backup, db, github, planning, posting, push, space, sync, unlinked, versions
+from .models import Blast, Item
 from .story import About, commit as reread
 
 router = APIRouter()
@@ -29,6 +26,10 @@ def handlers(app: FastAPI) -> None:
     @app.exception_handler(backup.Later)
     async def later(_, e: backup.Later):
         return JSONResponse({"detail": str(e)}, 409)
+
+    @app.exception_handler(github.GithubError)
+    async def no_github(_, e: github.GithubError):
+        return JSONResponse({"detail": str(e)}, 502)
 
 
 def change(work, **extra) -> dict:
@@ -322,7 +323,7 @@ def all_data(**extra) -> dict:
 @router.post("/api/sync")
 def post_sync(b: Sync):
     here = space.current()
-    r = sync.run(force=b.force, offline=here.offline)
+    r = here.sync(b.force)
     here.poke()
     with db.session() as s:
         return {"data": A.data(s), "message": sync.message(r)}
@@ -335,17 +336,3 @@ def post_push():
     n, error = push.push()
     with db.session() as s:
         return {"data": A.data(s), "message": f"{A.count(n, 'issue')} updated on GitHub" + (f". {error}" if error else "")}
-
-
-@router.get("/api/file")
-def get_file(path: str):
-    with db.session() as s:
-        known = s.get(File, path)
-    found = space.current().files.media(path) if known and Path(path).suffix.lower() in MEDIA else None
-    if not found:
-        return JSONResponse({"detail": "No such file"}, 404)
-    headers = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"}
-    if isinstance(found, Path):
-        return FileResponse(found, headers=headers)
-    parts, size = found
-    return StreamingResponse(parts, media_type=mimetypes.guess_type(path)[0] or "application/octet-stream", headers={**headers, "Content-Length": str(size)})

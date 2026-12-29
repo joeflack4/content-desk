@@ -9,6 +9,7 @@ from desk import backup, chat, chat_tools, db, planning, sync
 from test_desk import ART, B, LI, client, state
 
 FILE = "content-desk/planning.json"
+pytestmark = pytest.mark.disk_only       # test_provider.py is the same for the web
 
 
 def git(*a, at=REPO):

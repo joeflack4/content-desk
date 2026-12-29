@@ -132,6 +132,7 @@ def test_an_older_planning_file_with_blast_priorities_still_loads(gh):
     assert state()[2]["blasts"][0]["name"] == "A" and "post_priority" not in json.loads(PLAN.read_text())["blasts"][0]
 
 
+@pytest.mark.disk_only
 def test_the_migration_keeps_what_is_in_the_blasts(gh):
     sync.run()
     items = state()[0]
@@ -371,6 +372,7 @@ def test_blasts_and_links_over_the_api(gh):
         assert len(state()[0]) == 5
 
 
+@pytest.mark.disk_only
 def test_migrations_match_the_models(gh):
     r = subprocess.run([sys.executable, "-m", "alembic", "check"], cwd=settings.APP, capture_output=True, text=True)
     assert "No new upgrade operations" in r.stdout + r.stderr

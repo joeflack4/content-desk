@@ -23,14 +23,15 @@ def save_issues(s: Session, nodes: list[dict], calls: int, force: bool) -> dict:
     waiting = {(c.issue_number, c.which) for c in s.scalars(select(LabelChange))}
     labels = {x.name: x for x in s.scalars(select(Label))}
     by_node = {x.node_id: x for x in labels.values()}
+    known = {i.number: i for i in s.scalars(select(Issue).where(Issue.number.in_([n["number"] for n in nodes])))}
     changed = 0
     for n in nodes:
-        i = s.get(Issue, n["number"])
+        i = known.get(n["number"])
         if i and i.updated_at == n["updatedAt"] and not force:
             continue                                  # `since` includes the last one seen
         changed += 1
         if not i:
-            i = Issue(number=n["number"])
+            i = known[n["number"]] = Issue(number=n["number"])
             s.add(i)
         for x in n["labels"]["nodes"]:
             row = labels.get(x["name"]) or by_node.get(x["id"])   # the second: it was renamed
@@ -84,6 +85,7 @@ def scan_files(s: Session, force: bool, only: list[str] | None = None, back: boo
     dates = files.dates(only) if folders else {}
     dirty = files.changed(only) if folders else set()
     rows = {i.key: i for i in s.scalars(select(Item))}
+    files.fetch([*(p for f in folders if f for p in members[f]), *(f"{f}/{scan.MANIFEST}" for f in folders if f)])
     found = {folder: scan.folder_items(folder, members[folder], cfg) for folder in folders if folder and members.get(folder)}
     keys = {f.key for fs in found.values() for f in fs}
     lost = [i for i in rows.values() if i.folder in folders and i.key not in keys and not i.missing]
@@ -132,9 +134,10 @@ def scan_files(s: Session, force: bool, only: list[str] | None = None, back: boo
 
 
 def run(force: bool = False, offline: bool = False) -> dict:
-    """GitHub first, then files, then decisions. If GitHub can't be reached, the rest still happens."""
+    """What's new elsewhere, then GitHub's issues, then files, then decisions. If the issues can't be read, the rest still happens."""
     out: dict = {"github": None, "error": None}
     here = space.current()
+    here.files.pull(force)
     if here.repo and not offline:
         try:
             with here.talking:                        # no label change may go out between reading and saving

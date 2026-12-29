@@ -18,6 +18,8 @@ from desk.chat import DATA
 
 SOCIAL = "posts/a/social-posts.md"
 
+pytestmark = pytest.mark.disk_only
+
 
 @pytest.fixture
 def fake(gh, monkeypatch):

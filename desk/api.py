@@ -7,16 +7,18 @@ import os
 import secrets
 import threading
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import chat, chat_tools, db, disk, order, push, space, sync
-from .models import Item
+from .models import File, Item
 from .routes import all_data, handlers, one, router
+from .scan import MEDIA
 from .settings import APP
 
 HOSTS = {"127.0.0.1", "localhost"}
@@ -171,6 +173,15 @@ def chat_tool(pass_: str, b: dict[str, Any]):
         return JSONResponse({"detail": "This answer is finished"}, 403)
     reply = chat_tools.answer(turn, b)
     return JSONResponse(reply) if reply else Response(status_code=202)
+
+
+@app.get("/api/file")
+def get_file(path: str):
+    with db.session() as s:
+        known = s.get(File, path)
+    if not known or Path(path).suffix.lower() not in MEDIA or not (HERE.root / path).is_file():
+        return JSONResponse({"detail": "No such file"}, 404)
+    return FileResponse(HERE.root / path, headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"})
 
 
 DIST = APP / "web" / "dist"
