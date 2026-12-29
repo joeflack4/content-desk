@@ -224,9 +224,11 @@ test('at phone width nothing runs off the screen', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await fits();
   await signIn(page, 'sam@example.com');
-  const box = (await menu(page).boundingBox())!;
-  expect(box.x + box.width).toBeGreaterThan(340);              // at the right
-  expect(box.y).toBeLessThan(20);                              // at the top
+  await expect(async () => {                                   // the page draws the menu again when the posts arrive
+    const box = (await menu(page).boundingBox())!;
+    expect(box.x + box.width).toBeGreaterThan(340);            // at the right
+    expect(box.y).toBeLessThan(20);                            // at the top
+  }).toPass({ timeout: 5000 });
   await fits();
   for (const [what, heading] of [['Team settings', 'Team settings'], ['Account settings', 'Account settings'], ['All teams', 'All teams']]) {
     await choose(page, what);
