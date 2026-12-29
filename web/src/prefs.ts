@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { scoped } from './scope';
 
-export function usePersisted<T>(key: string, initial: T) {
+export function usePersisted<T>(name: string, initial: T) {
+  const key = scoped(name);
   const [value, setValue] = useState<T>(() => {
     try {
       const saved = localStorage.getItem(key);

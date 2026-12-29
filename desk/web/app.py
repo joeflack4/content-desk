@@ -78,7 +78,7 @@ class Gate:
                 h["X-Content-Type-Options"] = "nosniff"
                 h["X-Frame-Options"] = "DENY"
                 h["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-                h["Referrer-Policy"] = "no-referrer"
+                h["Referrer-Policy"] = "same-origin"        # with no-referrer, some browsers send "Origin: null" to us
                 h.setdefault("Content-Security-Policy", POLICY)
                 if api:
                     h["Cache-Control"] = "no-store"
@@ -115,9 +115,7 @@ class Gate:
                 return await refuse(401, "Sign in first")
             if path == "/api/chat" or path.startswith("/api/chat/"):
                 return await refuse(404, "The chat isn't available on the web. It works in the local app")
-            # A picture can't send a header, so its address says the team.
-            given = request.headers.get("x-team") or (request.query_params.get("team", "") if method == "GET" and path == "/api/file" else "")
-            found = await run_in_threadpool(team_of, engine, cfg, state["account_id"], given)
+            found = await run_in_threadpool(team_of, engine, cfg, state["account_id"], request.headers.get("x-team", ""))
             if not found:
                 return await refuse(404, "No such team")
             team = found[0]

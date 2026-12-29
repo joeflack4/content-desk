@@ -1,0 +1,35 @@
+/* The web version only. The local app never loads this. */
+input[type=email], input[type=password] { background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 4px 8px; min-height: 28px; max-width: 100%; }
+.good { color: var(--good); }
+.auth { min-height: 100%; display: flex; justify-content: center; align-items: flex-start; padding: 10vh 16px 40px; }
+.card { width: min(380px, 100%); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; padding: 18px; }
+.card h1 { margin-bottom: 14px; }
+.brand { margin-top: 0; font-size: 12px; }
+.auth form, form.narrow { display: flex; flex-direction: column; gap: 10px; }
+form.narrow { max-width: 380px; }
+.field input { width: 100%; }
+.settings > * { max-width: 760px; }
+.settings h1 { margin-bottom: 10px; }
+.settings section > .btn { margin-top: 6px; }
+.settings .banner { margin: 8px 0; }
+.settings .banner input { flex: 1; min-width: 0; }
+.settings .list li > .grow, .settings .list li > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.usage { list-style: none; padding: 0; margin: 0; }
+.usage li { margin-bottom: 12px; }
+.bar { height: 6px; margin-top: 4px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); }
+.bar.high i { background: var(--warn); }
+.usage-note { color: var(--warn); font-size: 12px; white-space: nowrap; }
+.account-btn span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.btn[aria-disabled=true], .segmented button[aria-disabled=true] { opacity: .45; cursor: default; }
+.btn[aria-disabled=true]:hover:not(:disabled) { background: var(--raised); border-color: var(--line-strong); }
+
+@media (max-width: 760px) {
+  .topbar nav { width: auto; flex: 1; }
+  .account-btn { order: 1; }
+  .account-btn span, .account-btn .icon + span + .icon { display: none; }
+  .search { order: 2; flex-basis: 60%; }
+  .sync { order: 3; }
+  .usage-note { order: 6; width: 100%; }
+  .page-head { flex-wrap: wrap; }
+}

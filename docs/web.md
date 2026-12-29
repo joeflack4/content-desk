@@ -50,7 +50,7 @@ New schemas come from the models, stamped with the newest migration. Later migra
 
 ## Requests
 
-The paths are those of the local app (`web/src/types.ts`). The page sends its team in `X-Team`, so a second tab that shows another team can't write into the wrong one. The server checks the membership on every request. A picture's address has `?team=` instead.
+The paths are those of the local app (`web/src/types.ts`). The page sends its team in `X-Team`, so a second tab that shows another team can't write into the wrong one. The server checks the membership on every request. The web version is about text: it loads no picture or video, and shows a plain link (or only the name, when there's no full address).
 
 `GET /api/me` answers without a team: `{mode: "web", account: {name, email, verified}, teams: [{id, name}], email_works, connect: {github, drive}}`. Locally it's `{mode: "local"}`.
 

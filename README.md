@@ -155,6 +155,8 @@ git config core.hooksPath .githooks         # refuses to push private things
 uv run pytest                               # server
 cd web && npm ci && npm test                # interface
 cd web && npx playwright install chromium && npm run e2e   # in a real browser, on the demo's content
+uv run --extra web pytest                   # with the web version's server: needs Postgres installed, or TEST_DATABASE_URL
+cd web && npm run e2e-web                   # the web version in a browser, on a throwaway database
 cd web && npm run dev                       # with "./run.sh --no-open" running
 uv run alembic revision --autogenerate -m "what changed"   # after a change to desk/models.py
 ```

@@ -5,11 +5,6 @@ import re
 
 import pytest
 
-pytest.importorskip("psycopg", reason="run with: uv run --extra web pytest")
-pytest.importorskip("argon2")
-pytest.importorskip("cryptography")
-pytest.importorskip("httpx")
-
 import httpx
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text

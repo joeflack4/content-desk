@@ -82,11 +82,11 @@ def test_content_needs_the_team_of_a_member(app, signed_up, monkeypatch):
         return real(engine, team_id, connection)
     monkeypatch.setattr(bridge, "team_space", watch)
     assert p.get("/api/data").status_code == 404 and p.get("/api/data", headers={"x-team": "1 OR 1"}).status_code == 404
-    assert p.get("/api/data?team=%s" % team).status_code == 404            # only a picture's address may say it
+    assert p.get("/api/data?team=%s" % team).status_code == 404            # the address can't say it
     assert p.get("/api/data", headers={"x-team": str(team)}).json()["items"] == []
     assert opened == [(team, None)]
     teams.set_connection(app.state.engine, app.state.cfg, team, "github", "made-up-token", {"repo": "sam/garden"}, None)
-    p.get("/api/file?path=a.png&team=%s" % team)
+    p.get("/api/data", headers={"x-team": str(team)})
     assert opened[-1] == (team, {"kind": "github", "config": {"repo": "sam/garden"}, "token": "made-up-token"})
     with db(app.state.engine) as s:
         assert "made-up" not in s.scalar(select(tables.Connection.token))
@@ -114,6 +114,37 @@ def test_invite_by_mail_and_join(app, outbox, signed_up):
     assert lee.me["account"] is None
     assert sam.get(f"/api/teams/{team}").json()["invites"] == []
     assert sam.post(f"/api/teams/{team}/invites", {"email": KIM}).status_code == 409
+
+
+def test_invites_without_an_email_service(make_app, database, outbox):
+    app = make_app(email=False)
+    admin.make_account(app.state.engine, SAM, PASSWORD, "Gardeners", "Sam")
+    sam = Person(app)
+    sam.signin(SAM)
+    got = sam.invite(sam.team, KIM)
+    assert got["mailed"] is False and got["link"].startswith(URL + "/#/invite/")
+    kim = Person(app)
+    assert kim.post("/api/auth/signup", {"name": "Kim", "email": KIM, "password": PASSWORD, "invite": token_of(got["link"])}).json()["signed_in"]
+    assert kim.me["account"]["verified"] is False and kim.me["email_works"] is False
+    assert kim.post("/api/auth/verify/send").status_code == 409
+    assert not outbox.sent
+
+
+def test_the_sender_can_have_a_name(database, make_app, outbox, monkeypatch):
+    from desk.web import config
+    monkeypatch.setenv("DATABASE_URL", "postgres://u@h/db")
+    monkeypatch.setenv("APP_URL", URL + "/")
+    monkeypatch.setenv("SECRET_KEY", "x" * 40)
+    monkeypatch.setenv("RESEND_API_KEY", "key\n")
+    monkeypatch.setenv("MAIL_FROM", "Content Desk <desk@example.com>")
+    cfg = config.from_env()
+    assert cfg.email_works and cfg.database_url == "postgresql+psycopg://u@h/db" and cfg.app_url == URL
+    app = make_app()
+    app.state.cfg = cfg
+    Person(app).post("/api/auth/signup", {"name": "Sam", "email": SAM, "password": PASSWORD, "team": "G"})
+    assert outbox.sent[-1]["from"] == "Content Desk <desk@example.com>" and outbox.sent[-1]["auth"] == "Bearer key"
+    monkeypatch.delenv("RESEND_API_KEY")
+    assert not config.from_env().email_works
 
 
 def test_the_mail_link_proves_only_its_own_address(app, outbox, signed_up):
