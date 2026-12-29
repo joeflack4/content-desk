@@ -74,3 +74,23 @@ The chat: it runs Claude Code on your computer. Its button is off, and says why.
 ## Tests
 
 The server tests that use the `gh` fixture run twice: on a folder with SQLite, and for a team in Postgres. Only what's about git, SQLite or the chat is marked `disk_only`. Postgres is `TEST_DATABASE_URL`, or a server that's started for the run in a temporary folder. `tests/fake_github.py` stands in for GitHub.
+
+## Limits, and where media should live
+
+Checked on 2026-12-29 in the providers' own docs.
+
+**GitHub.** Each connected team has its own budget: 5,000 requests an hour for files, and 5,000 points an hour for GraphQL. A sync takes a handful of them: one for the newest commit, one for the list of all files, and one for about 80 changed texts. Slower limits that GitHub can't show: about 80 changes a minute, 500 an hour. A file may have 100 MB (from 1 MB on, the app keeps only its size), and a repo should stay under 1 GB. The list of files stops at 100,000 files or 7 MB.
+
+**Media.** Mostly links. A video belongs on YouTube or another host, and the post holds its address: that costs nothing and has no limit here. Small pictures can be in the repo, where the app links to them. Large videos shouldn't be: every version of them stays in the repo forever. If uploads are ever needed, object storage such as Cloudflare R2 is the best fit (10 GB free, downloads free), but needs a payment method.
+
+**Google Drive** is a poor fit for texts, and isn't built. The permission that Google gives without a yearly security review (`drive.file`) most likely shows an app only the files that it made or that somebody picked one by one, not what's in a folder. Its API can't save several files as one change, or refuse a save because somebody was faster. A folder that the app makes itself would work.
+
+**What the usage page can show:** the text stored here, and both budgets of GitHub, with an alert from 75%. **What it can't:** GitHub's slower limits and the size of the repo as GitHub counts it. The database (Neon) and the mail service (Resend) have limits too, for all teams together: whoever runs the server sees them there.
+
+## Running it
+
+1. `tools/setup-web.sh` makes what Google Cloud needs. Fill the secrets over standard input: `… | gcloud secrets versions add content-desk-database-url --data-file=-`, and the same for `secret-key` (32 characters or more) and `resend-key`.
+2. The repo's variable `APP_SECRETS` says which of them the server gets, `MAIL_FROM` who the mails are from.
+3. `gh workflow run deploy.yml`. `tools/logs.sh` shows the logs.
+4. The first account: `python -m desk.web.admin make-account`, and `load-local` to move a local installation into its team.
+5. For GitHub: `tools/register_github_app.py <address>`, add `GITHUB_APP=content-desk-github-app:latest` to `APP_SECRETS`, and deploy again.
