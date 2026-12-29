@@ -65,13 +65,23 @@ function CopyLink({ invite }: { invite: NewInvite }) {
   );
 }
 
-export function TeamSettings({ me, id, changed, left }: { me: Me; id: number; changed: () => Promise<unknown>; left: () => Promise<unknown> }) {
+export function TeamSettings({ me, id, changed, left, connection }: { me: Me; id: number; changed: () => Promise<unknown>; left: () => Promise<unknown>; connection: (on: boolean) => void }) {
   const [team, setTeam] = useState<TeamDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [invite, setInvite] = useState<NewInvite | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [contentError, setContentError] = useState<string | null>(null);
+  const connect = () => {
+    setContentError(null);
+    client.githubStart(id).then(({ url }) => location.assign(url), (e: Error) => setContentError(e.message));
+  };
+  const disconnect = () => {
+    setDisconnecting(false);
+    client.disconnect(id).then(() => { connection(false); return load(); }, (e: Error) => setContentError(e.message));
+  };
   const load = () => client.team(id).then((t) => { setTeam(t); setError(null); }, (e: Error) => setError(e.message));
   useEffect(() => { client.team(id).then((t) => { setTeam(t); setName(t.name); }, (e: Error) => setError(e.message)); }, [id]);
   if (!team) return <div className="page settings">{error ? <p role="alert">{error}</p> : <p>Loading…</p>}</div>;
@@ -119,13 +129,28 @@ export function TeamSettings({ me, id, changed, left }: { me: Me; id: number; ch
       </section>
       <section>
         <h2>Content</h2>
-        <p>Connect the place where this team's posts are.</p>
+        {team.connection
+          ? <p>Connected to <a href={`https://github.com/${team.connection.repo}`} target="_blank" rel="noreferrer">{team.connection.repo}</a> on GitHub.</p>
+          : <p>Connect the place where this team's posts are.</p>}
+        {contentError && <p className="banner error" role="alert">{contentError}</p>}
         <div className="line start">
-          <button type="button" className="btn" disabled>Connect GitHub</button>
+          {team.connection
+            ? <button type="button" className="btn danger" onClick={() => setDisconnecting(true)}>Disconnect</button>
+            : <button type="button" className="btn" disabled={!me.connect.github} onClick={connect}>Connect GitHub</button>}
           <button type="button" className="btn" disabled>Connect Google Drive</button>
         </div>
-        <p className="muted">Not ready yet.</p>
+        {!team.connection && !me.connect.github && <p className="muted">GitHub: Not set up on this server yet.</p>}
+        <p className="muted">Google Drive: Not ready yet.</p>
       </section>
+      {disconnecting && team.connection && (
+        <Dialog title={`Disconnect ${team.connection.repo}?`} onClose={() => setDisconnecting(false)}>
+          <p>The team keeps its texts here. Nothing changes on GitHub.</p>
+          <div className="dialog-actions">
+            <button type="button" className="btn ghost" onClick={() => setDisconnecting(false)}>Stay connected</button>
+            <button type="button" className="btn danger" onClick={disconnect}>Disconnect</button>
+          </div>
+        </Dialog>
+      )}
       {leaving && (
         <Dialog title={`Leave ${team.name}?`} onClose={() => setLeaving(false)}>
           <p>You lose access to its posts. To come back, you need a new invite.</p>

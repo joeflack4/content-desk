@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { realApi } from './api';
 import { App } from './App';
 import type { Me } from './web/client';
+import { fromGithub } from './web/github';
 import './styles.css';
 
 /** The web server says who you are. The local app doesn't have that address, or says so. */
@@ -15,6 +16,7 @@ async function whoAmI(): Promise<Me | null> {
 async function start() {
   const root = createRoot(document.getElementById('root')!);
   if (new URLSearchParams(location.search).has('mock')) return root.render(<App api={(await import('./mock')).createMockApi()} />);
+  const github = fromGithub();               // before anything else, so that the code doesn't stay in the address
   let me: Me | null;
   try {
     me = await whoAmI();
@@ -23,6 +25,6 @@ async function start() {
   }
   if (!me) return root.render(<App api={realApi} />);
   const { Web } = await import('./web/Web');
-  root.render(<Web first={me} />);
+  root.render(<Web first={me} github={github} />);
 }
 void start();

@@ -11,7 +11,8 @@ export interface Me {
 }
 export interface Member { id: number; name: string; email: string; you: boolean }
 export interface OpenInvite { id: number; email: string; expires_at: string }
-export interface TeamDetail extends TeamName { members: Member[]; invites: OpenInvite[] }
+export interface TeamDetail extends TeamName { members: Member[]; invites: OpenInvite[]; connection: { kind: string; repo: string } | null }
+export interface Repos { team: number; repos: string[]; ticket: string; install: string }
 export interface NewInvite extends OpenInvite { link: string; mailed: boolean }
 export interface Use { id: string; name: string; used: number; limit: number; unit: string; resets_at: string | null; share: number; note: string }
 export interface Usage { usage: Use[]; unavailable: string[] }
@@ -37,6 +38,10 @@ export const client = {
   invite: (team: number, email: string) => post<NewInvite>(`/api/teams/${team}/invites`, { email }),
   withdraw: (team: number, invite: number) => call<TeamDetail>('DELETE', `/api/teams/${team}/invites/${invite}`),
   leave: (team: number) => post(`/api/teams/${team}/leave`),
+  githubStart: (team: number) => post<{ url: string }>(`/api/teams/${team}/github/start`),
+  githubRepos: (code: string, state: string) => post<Repos>('/api/teams/github/repos', { code, state }),
+  githubConnect: (team: number, ticket: string, repo: string) => post<{ repo: string; files: number }>(`/api/teams/${team}/github/connect`, { ticket, repo }),
+  disconnect: (team: number) => call('DELETE', `/api/teams/${team}/connection`),
   readInvite: (token: string) => post<{ team: string }>('/api/invites/read', { token }),
   acceptInvite: (token: string) => post<TeamName>('/api/invites/accept', { token }),
 };

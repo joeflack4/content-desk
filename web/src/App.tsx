@@ -25,7 +25,18 @@ export type SettingsPage = (typeof SETTINGS)[number];
 /** Asks first when there's text that isn't saved, then does it. */
 export type Ask = (then: () => void) => void;
 /** What the web version adds. Local: none of it. */
-export interface WebParts { bar: (ask: Ask) => ReactNode; page: (which: SettingsPage, ask: Ask) => ReactNode }
+export interface WebParts {
+  bar: (ask: Ask) => ReactNode;
+  page: (which: SettingsPage, ask: Ask) => ReactNode;
+  /** Whether the team has a repo. null: not known yet. */
+  connected: boolean | null;
+  /** Why the last change didn't reach GitHub. */
+  error: string | null;
+  /** Gives the web version the way to read everything again. */
+  attach: (reload: () => void) => void;
+  /** Called once, when the team's content is first on screen. */
+  opened: () => void;
+}
 const CHAT_OFF = "The chat isn't available on the web. It works in the local app";
 /** `cards`: Blasts as panels instead of the table. `settings`: a page of the web version, in place of the tabs. */
 interface Route { tab: Tab; cards: boolean; id: number | null; full: boolean; chat: boolean; settings?: SettingsPage }
@@ -65,6 +76,9 @@ export function App({ api, web }: { api: Api; web?: WebParts }) {
   const view = useRef<HTMLDivElement>(null);
   const scrolled = useRef<Partial<Record<Tab, number>>>({});
   const loaded = !!data;
+  const attach = web?.attach, opened = web?.opened;
+  useEffect(() => attach?.(store.load), [attach, store.load]);
+  useEffect(() => { if (loaded) opened?.(); }, [loaded, opened]);
   useEffect(() => { view.current?.querySelector(SCROLLS)?.scrollTo({ top: scrolled.current[route.tab] ?? 0 }); }, [route.tab, route.full, route.settings, loaded]);
 
   const setContent = useCallback((c: (s: ListState) => ListState) => setLists((l) => ({ ...l, content: c(l.content) })), []);
@@ -195,6 +209,7 @@ export function App({ api, web }: { api: Api; web?: WebParts }) {
           {gh.waiting > 0 && <button type="button" className="link warn" data-tip="Send them now" onClick={() => void actions.push()}>{gh.waiting} label {gh.waiting === 1 ? 'change' : 'changes'} waiting</button>}
           {gh.error && <span className="over" data-tip={gh.error}>GitHub: {gh.error}</span>}
           {gh.backup_error && <span className="link warn" data-tip={gh.backup_error}>Priorities not committed yet</span>}
+          {web?.error && web.error !== gh.error && web.error !== gh.backup_error && <span className="over" data-tip={web.error}>GitHub: {web.error}</span>}
           {!gh.waiting && !gh.error && <span className="muted">{gh.last_sync ? `Synced ${fmtDate(gh.last_sync)}, ${new Date(gh.last_sync).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : 'Not synced yet'}</span>}
         </div>
         <div className="sync">
@@ -206,6 +221,8 @@ export function App({ api, web }: { api: Api; web?: WebParts }) {
         <button type="button" className="icon-btn help" aria-label="Keyboard shortcuts" data-tip="Keyboard shortcuts (?)" onClick={() => setHelp(true)}>?</button>
         {web?.bar(ask)}
       </header>
+
+      {web?.connected === false && !data.items.length && !settings && <p className="start">No posts yet. <a href="#/team">Connect a repo in Team settings</a> to bring yours in.</p>}
 
       <main>
         {settings && web!.page(settings, ask)}
