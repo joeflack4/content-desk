@@ -1,0 +1,13 @@
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!alembic.ini
+!desk
+!migrations
+!web
+web/node_modules
+web/dist
+web/e2e*
+web/test-results
+**/__pycache__
