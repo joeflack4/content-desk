@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from itertools import count as count_from
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select
 from sqlalchemy.orm import Session
 
 from . import db, order, scan, space, unlinked
@@ -163,7 +163,9 @@ def issues_of(items: list[Item]) -> set[int]:
 
 
 def pick(s: Session, model, ids: list[int]) -> list:
-    rows = [s.get(model, i) for i in dict.fromkeys(ids)]
+    key = inspect(model).primary_key[0]
+    found = {inspect(x).identity[0]: x for x in s.scalars(select(model).where(key.in_(ids)))}
+    rows = [found.get(i) for i in dict.fromkeys(ids)]
     if not rows or None in rows:
         raise Problem("Some of these are no longer there. Sync and try again")
     return rows

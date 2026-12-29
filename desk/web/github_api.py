@@ -73,7 +73,7 @@ class GithubApi:
 
     def graphql(self, query: str, variables: dict) -> dict:
         d = self.ask(query, variables)
-        return github.checked(d, "" if d.get("data") else "nothing")
+        return github.checked(d, "" if d.get("data") is not None else "nothing")
 
     # ---------- reading ----------
     @property
@@ -167,4 +167,4 @@ class GithubApi:
                             "deletions": [{"path": p} for p, t in changes.items() if t is None]}}})
         if any(e.get("type") == "STALE_DATA" or "expected branch to point to" in e.get("message", "").lower() for e in d.get("errors", [])):
             raise Moved
-        return github.checked(d, "" if d.get("data") else "nothing")["createCommitOnBranch"]["commit"]["oid"]
+        return github.checked(d, "" if d.get("data") is not None else "nothing")["createCommitOnBranch"]["commit"]["oid"]

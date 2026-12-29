@@ -61,9 +61,9 @@ def issues(since: str | None = None) -> tuple[list[dict], int]:
         try:
             page = graphql(ISSUES.replace("BOARDS", boards), **repo(), since=since, after=after)["repository"]["issues"]
         except GithubError as e:
-            if not boards or "scope" not in str(e):
+            if not boards or not any(x in str(e) for x in ("scope", "not accessible")):
                 raise
-            boards = ""                  # `gh auth login` doesn't ask for project boards. Issues work without
+            boards = ""                  # `gh auth login` doesn't ask for project boards, and a GitHub App may not have them. Issues work without
             continue
         out += [{"projectItems": {"nodes": []}, **n} for n in page["nodes"]]
         if not page["pageInfo"]["hasNextPage"]:
