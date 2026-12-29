@@ -225,13 +225,14 @@ def test_a_mail_that_fails_does_not_break_the_request(app, outbox, capsys):
     assert "Mail wasn't sent" in out and SAM not in out
 
 
-def test_an_error_shows_nothing(app, monkeypatch, capsys):
+def test_an_error_shows_nothing(app, signed_up, monkeypatch, capsys):
     from desk.web import accounts
 
     def broken(*_):
         raise RuntimeError("sam@example.com broke it")
-    monkeypatch.setattr(accounts.bridge, "connect_options", broken)
-    r = Person(app).get("/api/me")
+    p = signed_up(app)
+    monkeypatch.setattr(accounts.teams, "mine", broken)
+    r = p.get("/api/me")
     assert r.status_code == 500 and r.json() == {"detail": "Something went wrong"}
     out = capsys.readouterr().out
     assert "Failed: RuntimeError" in out and "sam@" not in out and '"severity": "ERROR"' in out

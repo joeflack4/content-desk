@@ -77,9 +77,9 @@ def test_content_needs_the_team_of_a_member(app, signed_up, monkeypatch):
     team, opened = p.team, []
     real = bridge.team_space
 
-    def watch(engine, team_id, connection):
+    def watch(engine, cfg, team_id, connection):
         opened.append((team_id, connection))
-        return real(engine, team_id, connection)
+        return real(engine, cfg, team_id, connection)
     monkeypatch.setattr(bridge, "team_space", watch)
     assert p.get("/api/data").status_code == 404 and p.get("/api/data", headers={"x-team": "1 OR 1"}).status_code == 404
     assert p.get("/api/data?team=%s" % team).status_code == 404            # the address can't say it
@@ -223,7 +223,7 @@ def test_leaving(app, signed_up):
 
 def test_usage(app, signed_up, monkeypatch):
     sam = signed_up(app)
-    monkeypatch.setattr(bridge, "text_usage", lambda engine, team: (24_000_000, 30_000_000))
+    monkeypatch.setattr(bridge.team, "usage", lambda here: {"files": 1, "text_bytes": 24_000_000, "limits": {}})
     got = sam.get("/api/account/usage", headers={"x-team": str(sam.team)}).json()
     assert got["usage"] == [{"id": "text", "name": "Text stored", "used": 24_000_000, "limit": 30_000_000, "unit": "bytes", "resets_at": None, "share": 0.8, "note": got["usage"][0]["note"]}]
     assert got["unavailable"]
@@ -281,7 +281,7 @@ def test_admin(database, make_app, monkeypatch, capsys):
     with db(app.state.engine) as s:
         assert s.scalar(select(func.count()).select_from(tables.Account)) == 1
     code, got = run("", "migrate")
-    assert code == 0 and "1 teams up to date" in got.out
+    assert code == 0 and "0 teams brought up to date" in got.out
 
 
 def test_tables_are_made_once(make_app):

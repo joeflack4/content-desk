@@ -25,3 +25,5 @@ packages = ["desk"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["important: runs on every push to main. About a tenth of the tests: see AGENTS.md"]
+addopts = "--strict-markers"
