@@ -22,7 +22,7 @@ uv run pytest -q                    # the server, on SQLite and on Postgres (nee
 uv run pytest -q -m important       # what main runs
 cd web && npm test                  # the logic of the page
 npm run e2e                         # the local app in a browser, on the demo
-npm run e2e:web                     # the web version in a browser
+npm run e2e-web                     # the web version in a browser
 ```
 
 ## Two versions, one code base
