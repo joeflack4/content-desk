@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AUDIENCE_NAMES, AUDIENCES, LEVEL_NAMES, LEVELS, type Option } from '../logic/fields';
-import { fileName, linkable } from '../scope';
 import type { Audience, Label, Level } from '../types';
 
 const PATHS = {
@@ -224,11 +223,6 @@ export function Dialog({ title, onClose, className, children }: { title: string;
       {children}
     </dialog>
   );
-}
-
-/** A file on the web, where nothing is loaded. */
-export function FileLink({ address }: { address: string }) {
-  return linkable(address) ? <a href={address} target="_blank" rel="noreferrer">{fileName(address)}</a> : <span className="muted">{fileName(address)} (not shown on the web)</span>;
 }
 
 export const fmtDate = (iso: string) => {

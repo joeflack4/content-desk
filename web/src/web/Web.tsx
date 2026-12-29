@@ -1,12 +1,15 @@
 // The web version around the app: who is signed in, and which team is shown.
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { makeApi } from '../api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { call, makeApi } from '../api';
 import { App, type Ask, type SettingsPage, type WebParts } from '../App';
 import { Tips } from '../components/Tips';
 import { forgetKept } from '../kept';
 import { scope } from '../scope';
-import { Forgot, Invite, NewTeam, Reset, SignIn, SignUp, Verify } from './Auth';
-import { client, type Me, type Usage } from './client';
+import { Card, Forgot, Invite, NewTeam, Reset, SignIn, SignUp, Verify } from './Auth';
+import { client, type Me, type Repos, type Usage } from './client';
+import { Connect } from './Connect';
+import { Flusher } from './flush';
+import type { FromGithub } from './github';
 import { Account, ALERT, Menu, TeamSettings, Teams } from './Settings';
 import './web.css';
 
@@ -31,10 +34,16 @@ function useHash() {
   return hash;
 }
 
-export function Web({ first }: { first: Me }) {
+export function Web({ first, github: given }: { first: Me; github: FromGithub }) {
   const [me, setMe] = useState(first);
   const [team, setTeam] = useState(() => lastTeam(first, null));
   const [usage, setUsage] = useState<Usage | null>(null);
+  const [github, setGithub] = useState(given);
+  const [connected, setConnected] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [epoch, setEpoch] = useState(0);          // goes up to load everything anew
+  const reread = useRef<() => void>(() => undefined);
+  const attach = useCallback((f: () => void) => { reread.current = f; }, []);
   const hash = useHash();
   scope.team = team;                              // before the app below reads what it kept
 
@@ -70,12 +79,40 @@ export function Web({ first }: { first: Me }) {
     if (signedIn && team !== null) loadUsage().catch(() => undefined);
   }, [signedIn, team, loadUsage]);
 
+  const flusher = useMemo(() => (team === null ? null : new Flusher(team, (r) => {
+    if (scope.team !== team) return;
+    setError(r.error);
+    if (r.committed || r.labels || r.error) reread.current();
+  })), [team]);
+  // Whether there's a repo behind the team. Without one there's nothing to send.
+  const know = useCallback((on: boolean) => { flusher?.connected(on); setConnected(on); }, [flusher]);
+  useEffect(() => {
+    setConnected(null);
+    setError(null);
+    if (signedIn && team !== null) client.team(team).then((t) => { know(!!t.connection); void flusher?.now(); }, () => undefined);
+  }, [signedIn, team, flusher, know]);
+  useEffect(() => {
+    const hidden = () => { if (document.visibilityState === 'hidden') void flusher?.now(true); };
+    document.addEventListener('visibilitychange', hidden);
+    return () => { document.removeEventListener('visibilitychange', hidden); void flusher?.now(); };    // another team: send what's left of this one
+  }, [flusher]);
+  const opened = useCallback(async () => {
+    try {
+      if ((await call<{ fresh: boolean }>('POST', '/api/open', {}, team)).fresh) reread.current();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    flusher?.changed();                             // what was left from last time
+    void flusher?.now();
+  }, [team, flusher]);
+
   const signOut = useCallback(async () => {
+    await flusher?.now();
     await client.signOut();
     forgetKept();
     home();
     await reload(null);
-  }, [reload]);
+  }, [reload, flusher]);
   const arrived = useCallback(async () => {
     if (OUTSIDE.test(location.hash) && !location.hash.startsWith('#/invite')) home();
     await reload(null);
@@ -93,7 +130,20 @@ export function Web({ first }: { first: Me }) {
     window.dispatchEvent(new HashChangeEvent('hashchange'));     // replaceState tells nobody
   }, [reload]);
 
-  const api = useMemo(() => makeApi(team), [team]);
+  const api = useMemo(() => makeApi(team, flusher?.changed), [team, flusher]);
+  // Asked once, however often the page draws: GitHub's code works only once.
+  const asked = useRef<Promise<Repos> | null>(null);
+  const repos = useCallback(() => (asked.current ??= client.githubRepos((github as { code: string }).code, (github as { state: string }).state)), [github]);
+  const leaveGithub = () => { setGithub(null); location.hash = '#/team'; };
+  const nowConnected = async (id: number) => {
+    forgetKept();
+    home();
+    await reload(id);
+    if (id === scope.team) know(true);
+    setEpoch((n) => n + 1);
+    setGithub(null);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  };
   const here = me.teams.find((t) => t.id === team);
   const [, page = '', token = ''] = hash.replace(/^#\/?/, '#/').split('/');
 
@@ -106,6 +156,8 @@ export function Web({ first }: { first: Me }) {
       if (page === 'forgot') return <Forgot me={me} />;
       return <SignIn me={me} done={arrived} />;
     }
+    if (github && 'denied' in github) return <Card title="GitHub wasn't connected"><p>Nothing was changed.</p><p><button type="button" className="link" onClick={leaveGithub}>Back to Content Desk</button></p></Card>;
+    if (github) return <Connect repos={repos} teams={me.teams} connected={nowConnected} close={leaveGithub} />;
     if (!here) return <NewTeam make={make} signOut={signOut} />;
     return null;
   };
@@ -114,6 +166,7 @@ export function Web({ first }: { first: Me }) {
 
   const full = usage?.usage.filter((u) => u.share >= ALERT) ?? [];
   const parts: WebParts = {
+    connected, error, attach, opened,
     bar: (ask: Ask) => (
       <>
         {full.map((u) => <a key={u.id} className="usage-note" href="#/account">{u.name}: {Math.round(u.share * 100)}% used</a>)}
@@ -122,9 +175,9 @@ export function Web({ first }: { first: Me }) {
     ),
     page: (which: SettingsPage, ask: Ask) => {
       if (which === 'teams') return <Teams me={me} team={here} pick={(id) => ask(() => pick(id))} make={make} />;
-      if (which === 'team') return <TeamSettings key={here.id} me={me} id={here.id} changed={() => reload()} left={async () => { forgetKept(); home(); await reload(null); }} />;
+      if (which === 'team') return <TeamSettings key={here.id} me={me} id={here.id} changed={() => reload()} connection={know} left={async () => { forgetKept(); home(); await reload(null); }} />;
       return <Account me={me} team={here} changed={() => reload()} loadUsage={loadUsage} />;
     },
   };
-  return <App key={here.id} api={api} web={parts} />;
+  return <App key={`${here.id}.${epoch}`} api={api} web={parts} />;
 }

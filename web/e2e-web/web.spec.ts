@@ -26,7 +26,8 @@ const data: Data = {
   github: { waiting: 0, error: null, last_sync: null, last_push: null, backup_error: null },
 };
 const body = 'Water your plants. ![The bed](https://example.com/bed.png) ![The map](map.png)';
-const text: ItemText = { id: 1, has_subject: false, subject: '', body, notes: '', script: null, hash: 'h', shared_with: [], previews: ['/api/file?path=posts%2Fgarden%2Fmap.png', 'https://example.com/clip.mp4'] };
+const text: ItemText = { id: 1, has_subject: false, subject: '', body, notes: '', script: null, hash: 'h', shared_with: [], previews: [],
+  media: [{ path: 'posts/garden/clip.mp4', url: 'https://github.com/sam/garden/blob/main/posts/garden/clip.mp4' }, { path: 'posts/garden/map.png', url: null }] };
 async function withPost(page: Page) {
   await page.route('**/api/data', (r) => r.fulfill({ json: data }));
   await page.route('**/api/items/1/text', (r) => r.fulfill({ json: text }));
@@ -152,8 +153,10 @@ test('pictures and videos are plain links, and nothing is loaded', async ({ page
   const loaded: string[] = [];
   page.on('request', (r) => { if (r.url().includes('/api/file') || r.url().includes('example.com')) loaded.push(r.url()); });
   await page.goto('/#/content/1');
-  await expect(page.locator('.media').getByRole('link', { name: 'clip.mp4' })).toHaveAttribute('href', 'https://example.com/clip.mp4');
-  await expect(page.locator('.media')).toContainText('map.png (not shown on the web)');
+  const media = page.getByRole('list', { name: 'Pictures and videos' });
+  await expect(media.getByRole('link', { name: 'clip.mp4' })).toHaveAttribute('href', /github\.com\/sam\/garden\/blob/);
+  await expect(media).toContainText('map.png');
+  await expect(media.getByRole('link')).toHaveCount(1);
   await expect(page.locator('.panel img, .panel video')).toHaveCount(0);
   await page.getByRole('radio', { name: 'Preview' }).click();
   await expect(page.locator('.preview.md').getByRole('link', { name: 'The bed' })).toHaveAttribute('href', 'https://example.com/bed.png');
