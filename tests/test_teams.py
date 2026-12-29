@@ -34,6 +34,7 @@ def titles(here):
         return [i["title"] for i in A.data(s)["items"]]
 
 
+@pytest.mark.important
 def test_teams_dont_see_each_other(two):
     one, other = two
     fill(one, "One")
@@ -47,6 +48,7 @@ def test_teams_dont_see_each_other(two):
     assert titles(one) == ["Changed"] and titles(other) == ["Other"] and other.files.read("posts/a/blog-post.md").startswith("# Other")
 
 
+@pytest.mark.important
 def test_without_a_team_nothing_works(pg, two):
     with pytest.raises(space.NoSpace):
         with db.session():
@@ -134,6 +136,7 @@ def columns(pg, id_):
         return sorted(con.execute(text("SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns WHERE table_schema = :n"), {"n": schema.name(id_)}).all())
 
 
+@pytest.mark.important
 def test_an_older_schema_is_brought_up_to_date(pg, new_team):
     old, new = new_team(), new_team()
     with pg.begin() as con:
@@ -155,6 +158,7 @@ def test_a_team_and_its_schema_come_together_or_not_at_all(pg):
 
 # ---------- moving in ----------
 @pytest.mark.disk_only
+@pytest.mark.important
 def test_moving_in_from_a_computer(gh, two, monkeypatch):
     space.web_only(False)
     write("posts/a/pic.png", "not really")

@@ -200,6 +200,7 @@ def test_an_idea_without_posts_keeps_its_own_post_priority_for_later(gh):
 
 
 # ---------- planning.json ----------
+@pytest.mark.important
 def test_everything_can_be_rebuilt(gh):
     sync.run()
     items = state()[0]
@@ -273,6 +274,7 @@ def test_audience_comes_from_the_blast_and_the_folder(gh):
     assert decisions()["items"][B]["audience"] == "users"
 
 
+@pytest.mark.important
 def test_a_change_from_git_is_taken_over_not_overwritten(gh):
     sync.run()
     text = PLAN.read_text()
@@ -286,6 +288,7 @@ def test_a_change_from_git_is_taken_over_not_overwritten(gh):
 
 
 # ---------- text ----------
+@pytest.mark.important
 def test_editing_touches_only_the_post(gh):
     sync.run()
     with client() as c:
@@ -348,6 +351,7 @@ def test_platform_change_survives_a_sync(gh):
     assert now["posts/a/social-posts.md#LinkedIn@x"]["id"] == items[LI]["id"]
 
 
+@pytest.mark.important
 def test_other_websites_cannot_use_it(gh):
     sync.run()
     with client() as c:
@@ -373,6 +377,7 @@ def test_blasts_and_links_over_the_api(gh):
 
 
 @pytest.mark.disk_only
+@pytest.mark.important
 def test_migrations_match_the_models(gh):
     r = subprocess.run([sys.executable, "-m", "alembic", "check"], cwd=settings.APP, capture_output=True, text=True)
     assert "No new upgrade operations" in r.stdout + r.stderr

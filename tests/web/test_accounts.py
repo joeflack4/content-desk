@@ -1,3 +1,4 @@
+import pytest
 import time
 from datetime import timedelta
 
@@ -27,6 +28,7 @@ def test_health_robots_headers_and_nobody_signed_in(app):
     assert p.me == {"mode": "web", "account": None, "teams": [], "email_works": True, "connect": {"github": False, "drive": False}}
 
 
+@pytest.mark.important
 def test_other_sites_and_bodies_that_are_not_json(app):
     http = Person(app).http
     assert http.get("/api/me", headers={"origin": "https://evil.example"}).status_code == 403
@@ -40,6 +42,7 @@ def test_other_sites_and_bodies_that_are_not_json(app):
     assert bad.status_code == 422 and "secret" not in bad.text
 
 
+@pytest.mark.important
 def test_sign_up_verify_sign_in_sign_out(app, outbox):
     p = Person(app)
     assert p.post("/api/auth/signup", SIGNUP).json() == {"signed_in": False}
@@ -111,6 +114,7 @@ def test_expired_links(app, outbox, signed_up):
     assert p.post("/api/auth/reset", {"token": outbox.token("reset"), "password": PASSWORD}).status_code == 400
 
 
+@pytest.mark.important
 def test_forgot_and_reset(app, outbox, signed_up):
     p = signed_up(app)
     other = Person(app)
@@ -124,6 +128,7 @@ def test_forgot_and_reset(app, outbox, signed_up):
     assert other.signin(SAM).status_code == 401 and other.signin(SAM, "a brand new password").status_code == 200
 
 
+@pytest.mark.important
 def test_change_password_ends_other_sessions_and_reset_links(app, outbox, signed_up):
     p = signed_up(app)
     other = Person(app)

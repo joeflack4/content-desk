@@ -1,3 +1,4 @@
+import pytest
 import io
 import json
 from datetime import timedelta
@@ -57,6 +58,7 @@ def test_a_team_without_tables_is_taken_away(app, signed_up, monkeypatch):
     assert len(p.me["teams"]) == 1
 
 
+@pytest.mark.important
 def test_somebody_who_is_not_in_the_team(app, signed_up):
     sam = signed_up(app)
     kim = signed_up(app, KIM, "Kim", "Cooks")
@@ -72,6 +74,7 @@ def test_somebody_who_is_not_in_the_team(app, signed_up):
     assert sam.get(f"/api/teams/{team}").json()["name"] == "Gardeners"
 
 
+@pytest.mark.important
 def test_content_needs_the_team_of_a_member(app, signed_up, monkeypatch):
     p = signed_up(app)
     team, opened = p.team, []
@@ -230,6 +233,7 @@ def test_usage(app, signed_up, monkeypatch):
     assert sam.get("/api/account/usage").json()["usage"] == []
 
 
+@pytest.mark.important
 def test_logs_hold_no_address_token_password_or_name(app, outbox, signed_up, capsys):
     sam = signed_up(app, team="Secretgarden", name="Samantha")
     team = sam.team

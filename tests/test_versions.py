@@ -147,6 +147,7 @@ def test_text_without_a_platform_is_unaffiliated_until_moved(gh):
     assert now[items[key]["id"]]["platform"] == "x" and now[items[ART]["id"]]["platform"] == "medium"
 
 
+@pytest.mark.important
 def test_deleting_takes_only_that_text_out_and_keeps_a_copy(gh):
     sync.run()
     ids = {k: v["id"] for k, v in state()[0].items()}

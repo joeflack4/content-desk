@@ -120,6 +120,7 @@ def test_a_moved_head_without_a_conflict(here, hub):
     assert "Theirs." in here.files.read(B)
 
 
+@pytest.mark.important
 def test_a_commit_whose_answer_was_lost(here, hub):
     team.pull(here)
     edit(here, SOCIAL, "mine")
@@ -129,6 +130,7 @@ def test_a_commit_whose_answer_was_lost(here, hub):
     assert commit(here, [SOCIAL]) and len(hub.commits) == 2 and here.files.uncommitted(["posts"]) == []
 
 
+@pytest.mark.important
 def test_a_conflict_changes_nothing(here, hub):
     team.pull(here)
     edit(here, SOCIAL, "mine")
@@ -152,6 +154,7 @@ def test_the_same_change_on_both_sides_is_no_conflict(here, hub):
     assert here.files.uncommitted(["posts"]) == []
 
 
+@pytest.mark.important
 def test_decisions_are_merged_item_by_item(here, hub):
     team.pull(here)
     assert team.flush(here) == {"committed": True, "labels": 0, "error": None}

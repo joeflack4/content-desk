@@ -67,6 +67,7 @@ def test_commits_only_its_own_file(pushed):
     assert backup.save() is False
 
 
+@pytest.mark.important
 def test_merges_with_what_others_changed(pushed):
     other_agent(pushed, ART, 6, also="posts/new.md")
     choose(LI, 1)
@@ -85,6 +86,7 @@ def test_the_choice_in_the_app_wins(pushed):
     assert on_github()[LI]["post_priority"] == 1 == state()[0][LI]["post_priority"]
 
 
+@pytest.mark.important
 def test_takes_the_commit_back_when_the_push_fails(pushed):
     choose(LI, 1)
     head = git("rev-parse", "HEAD")
@@ -154,6 +156,7 @@ def test_a_deleted_file_can_be_committed_and_other_folders_cannot(pushed):
     assert ART not in git("ls-tree", "-r", "--name-only", "main", at=ROOT / "origin").splitlines()
 
 
+@pytest.mark.important
 def test_takes_over_what_is_new_on_github_but_never_over_a_changed_text(pushed):
     new = POSTS.replace("feature A", "feature AA")
     write("posts/a/social-posts.md", new)
