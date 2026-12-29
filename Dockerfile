@@ -18,5 +18,5 @@ COPY --from=page /app/web/dist ./web/dist
 RUN useradd --system --no-create-home desk
 USER desk
 EXPOSE 8080
-# New tables first, for every team. Then one server: Cloud Run's front end adds the sender's address
-CMD ["sh", "-c", "python -m desk.web.admin migrate && exec uvicorn --factory desk.web.app:create_app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips '*' --no-access-log --no-server-header"]
+# New tables first, for every team. Then one server. It reads the sender's address itself (common.py)
+CMD ["sh", "-c", "python -m desk.web.admin migrate && exec uvicorn --factory desk.web.app:create_app --host 0.0.0.0 --port $PORT --no-access-log --no-server-header"]
