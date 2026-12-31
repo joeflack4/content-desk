@@ -176,3 +176,7 @@ uv run alembic revision --autogenerate -m "what changed"   # after a change to d
 ## License
 
 [MIT](LICENSE)
+
+## Issues
+
+[Issues](https://github.com/joeflack4/content-desk/issues). For Joe: the [board](https://jf4.dev/content-desk-board), and the [private board](https://jf4.dev/content-desk-private-board) with its [private repo](https://github.com/joeflack4/content-desk-private) for security, accounts and hosting.
