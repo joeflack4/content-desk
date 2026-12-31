@@ -148,7 +148,7 @@ function PromptDialog({ title, load, data, unsaved, close, children }: { title: 
 
 const Asks = ({ why }: { why: string[] }) => <span className="not-ready">Not ready, {why.join('; ')}. The agent will ask you about it.</span>;
 
-const AGENT = 'Copy a prompt for an agent';
+const AGENT = 'Agent prompt';
 
 export function PostTo({ item, data, api, unsaved, writing }: { item: Item; data: Data; api: Api; unsaved: Unsaved; writing: Platform | null /* the open tab has no saved text yet */ }) {
   const [open, setOpen] = useState<'post' | 'prompt' | null>(null);

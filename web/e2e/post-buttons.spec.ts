@@ -13,15 +13,15 @@ const dialog = (page: Page) => page.getByRole('dialog');
 const prompt = (page: Page) => page.getByLabel('Prompt');
 const body = (page: Page) => page.getByLabel('Body');
 /** The button beside "Post to …", or the one inside Post All, for a prompt for an agent. */
-const agent = (page: Page) => button(page, 'Copy a prompt for an agent').click();
+const agent = (page: Page) => button(page, 'Agent prompt').click();
 const agentAll = async (page: Page, within = page.locator('.post-line')) => {
   await within.getByRole('button', { name: 'Post All', exact: true }).click();
-  await dialog(page).getByRole('button', { name: 'Copy a prompt for an agent' }).click();
+  await dialog(page).getByRole('button', { name: 'Agent prompt' }).click();
 };
 const agentAllAfterSaving = async (page: Page) => {
   await button(page, 'Post All').click();
   await dialog(page).getByRole('button', { name: 'Save' }).click();
-  await dialog(page).getByRole('button', { name: 'Copy a prompt for an agent' }).click();
+  await dialog(page).getByRole('button', { name: 'Agent prompt' }).click();
 };
 /** The tab that a click opens: its address. */
 const opens = async (page: Page, click: () => Promise<void>) => {
@@ -156,7 +156,7 @@ test('a post in two blasts asks which one', async ({ page, request }) => {
   await expect(button(page, 'Post to YouTube')).toBeEnabled();
   await button(page, 'Post All').click();
   await page.locator('.popover').getByRole('button', { name: 'Cook what you have' }).click();
-  await dialog(page).getByRole('button', { name: 'Copy a prompt for an agent' }).click();
+  await dialog(page).getByRole('button', { name: 'Agent prompt' }).click();
   await expect(prompt(page)).toHaveValue(/blast with ID 1\./);
 });
 
@@ -183,7 +183,7 @@ test('Post All in the opened row of the Blasts table', async ({ page, request })
     await inside.getByRole('button', { name: 'Post All' }).click();
     await expect(dialog(page)).toContainText("isn't saved yet");
     await dialog(page).getByRole('button', { name: 'Save' }).click();
-    await dialog(page).getByRole('button', { name: 'Copy a prompt for an agent' }).click();
+    await dialog(page).getByRole('button', { name: 'Agent prompt' }).click();
     await expect(prompt(page)).toHaveValue(/blast with ID 5\./);
     expect(find(await data(request), 'offline-maps', 'linkedin').text).toBe('Changed beside the table.');
   });

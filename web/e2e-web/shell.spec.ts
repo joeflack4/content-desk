@@ -103,7 +103,7 @@ test('Post All opens each post by its own button', async ({ page }) => {
   await expect(list.getByRole('listitem')).toHaveCount(2);
   expect(await opens(page, () => list.getByRole('button', { name: `Open Bluesky, ID ${bluesky.number}` }).click())).toContain('https://bsky.app/intent/compose?text=Bring%20seeds');
   await expect(list.getByText('Opened')).toHaveCount(1);
-  await expect(dialog(page).getByRole('button', { name: 'Copy a prompt for an agent' })).toBeVisible();
+  await expect(dialog(page).getByRole('button', { name: 'Agent prompt' })).toBeVisible();
 });
 
 test('post addresses in Team settings are there after a reload', async ({ page }) => {
