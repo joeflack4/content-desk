@@ -107,14 +107,19 @@ def teams(con: Connection) -> list[int]:
 
 
 def migrate(engine: Engine) -> list[int]:
-    """Brings every team's schema up to date, each in its own transaction. Returns the teams that weren't."""
+    """Brings every team's schema up to date, each in its own transaction. Returns the teams that weren't.
+
+    A schema that's newer than this program stays as it is. That happens while a new version goes online, and after going back
+    to an older one, which then has to start: so a migration may add things, but not take away or rename what the version before needs."""
+    known = {x.revision for x in ScriptDirectory.from_config(scripts()).walk_revisions()}
     with engine.connect() as con:
         all_ = teams(con)
     done = []
     for team_id in all_:
         with engine.begin() as con:
             lock(con, team_id, 60)
-            if con.scalar(text(f"SELECT version_num FROM {name(team_id)}.alembic_version")) == newest():
+            now = con.scalar(text(f"SELECT version_num FROM {name(team_id)}.alembic_version"))
+            if now == newest() or now not in known:
                 continue
             con.execute(text(f"SET LOCAL search_path TO {name(team_id)}"))      # migrations name no schema
             cfg = scripts()

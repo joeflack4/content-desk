@@ -52,7 +52,7 @@ The web version is about text. It never opens a media file or passes one on: it 
 
 The models name no schema. A web session sets `schema_translate_map={None: "team_<id>"}`, so a query without a team has no table to read. The number comes from the checked membership, never from the request itself.
 
-New schemas come from the models, stamped with the newest migration (`schema.create`). Later migrations run for each schema (`schema.migrate`): `python -m desk.web.admin migrate`, before a deploy. The ones before 0007 only ever ran on SQLite. New ones have to work on both, and one for the web's own tables has to skip SQLite. Text columns sort by byte (`COLLATE "C"`), as in SQLite, because `planning.json` is in that order: a migration that adds one takes `models.WORDS` as its type.
+New schemas come from the models, stamped with the newest migration (`schema.create`). Later migrations run for each schema (`schema.migrate`): the server does that when it starts, so there's nothing to run by hand. The version before still answers at that moment, and has to be able to start again after a step back, so a migration only adds things. What's no longer needed goes in a later one. The ones before 0007 only ever ran on SQLite. New ones have to work on both, and one for the web's own tables has to skip SQLite. Text columns sort by byte (`COLLATE "C"`), as in SQLite, because `planning.json` is in that order: a migration that adds one takes `models.WORDS` as its type.
 
 `team.load_local` moves a local installation into an empty team: the files of one commit, what's different in the folder as edits, and all rows with their ids.
 
