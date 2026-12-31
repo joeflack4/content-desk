@@ -11,7 +11,7 @@ from urllib.parse import quote
 import httpx
 
 from .. import github
-from ..github import GithubError
+from ..github import GithubError, Refused
 from ..space import Problem
 from .provider import Entry, Listing, Moved
 
@@ -47,7 +47,7 @@ class GithubApi:
         if r.status_code in (403, 429) and (h.get("x-ratelimit-remaining") == "0" or "retry-after" in h or "rate limit" in r.text.lower()):
             raise GithubError("GitHub's rate limit is used up for now")
         if r.status_code == 401:
-            raise GithubError("GitHub no longer accepts this connection. Connect the repo again")
+            raise Refused("GitHub no longer accepts this connection. Connect the repo again")
         if r.status_code >= 500:
             raise GithubError("GitHub has a problem now. Try again later")
         return r
@@ -55,7 +55,7 @@ class GithubApi:
     def get(self, path: str) -> dict:
         r = self.call("GET", f"/repos/{self.repo}{path}")
         if r.status_code in (403, 404):
-            raise GithubError(f"{self.repo} can't be read. It was renamed or removed, or the connection may no longer see it")
+            raise Refused(f"{self.repo} can't be read. It was renamed or removed, or the connection may no longer see it")
         return self.good(r).json()
 
     @staticmethod
@@ -95,7 +95,7 @@ class GithubApi:
             return ""
         if r.status_code == 404:
             self.get("")                              # says so if it's the repo that can't be seen
-            raise GithubError(f"{self.repo} has no branch {self.branch}")
+            raise Refused(f"{self.repo} has no branch {self.branch}")
         return self.good(r).json()["object"]["sha"]
 
     def list(self, since: str | None, head: str) -> Listing:

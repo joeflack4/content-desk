@@ -10,6 +10,7 @@ from collections import defaultdict
 from contextlib import contextmanager
 from functools import cached_property
 from pathlib import Path
+from typing import Callable
 
 import yaml
 from sqlalchemy import Engine, create_engine, func, select, text
@@ -17,7 +18,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from .. import backup, db, push, settings, space, sync
-from ..github import GithubError
+from ..github import GithubError, Refused
 from ..models import Base, Issue, Item, LabelChange
 from ..space import CONFIG, OPEN, Conflict, Problem, Space
 from .files import TableFiles, iso, readable, too_much
@@ -27,14 +28,18 @@ from .schema import StoreEdit, StoreFile, lock, name, newest
 log = logging.getLogger("desk.team")
 TALKING: dict[int, threading.Lock] = defaultdict(threading.Lock)
 FRESH = 300         # seconds. A team that was read this recently isn't read again when it's opened
+LEASE = 150         # seconds. Longer than a request may take: then a send that died no longer stops the next one
 
 
 class Team(Space):
     """Made for one request, and cheap: nothing is read until it's needed."""
     offline = property(lambda self: not (self.provider and self.provider.repo))
     who = property(lambda self: self._who)
+    refused = False             # the provider no longer lets us in
 
-    def __init__(self, engine: Engine, team_id: int, provider: Provider | None, who: tuple[int | None, str] = (None, "")):
+    def __init__(self, engine: Engine, team_id: int, provider: Provider | None, who: tuple[int | None, str] = (None, ""),
+                 later: Callable[[int], object] | None = None):
+        self.later = later                      # has somebody send what waits, though no page is open
         self.engine = engine.execution_options(schema_translate_map={None: name(team_id)})
         self.id, self.provider, self._who = team_id, provider, who
         self.files = TableFiles(self, provider)
@@ -59,6 +64,8 @@ class Team(Space):
                 yield s
             finally:
                 OPEN.reset(before)
+        if self.later and self.provider and s.info.get("queued"):      # only now it's saved
+            self.later(self.id)
 
     @property
     def settings(self) -> settings.Settings:
@@ -91,12 +98,17 @@ class Team(Space):
     def graphql(self, query: str, variables: dict) -> dict:
         if self.offline:
             raise GithubError("This team isn't connected to GitHub")
-        return self.provider.graphql(query, variables)
+        try:
+            return self.provider.graphql(query, variables)
+        except Refused:
+            self.refused = True
+            raise
 
 
-def open_space(engine: Engine, team_id: int, connection: Provider | None = None, who: tuple[int | None, str] = (None, "")) -> Team:
+def open_space(engine: Engine, team_id: int, connection: Provider | None = None, who: tuple[int | None, str] = (None, ""),
+               later: Callable[[int], object] | None = None) -> Team:
     """`engine`: from schema.connect. `connection`: None if the team has none. `who`: the account and its name."""
-    return Team(engine, team_id, connection, who)
+    return Team(engine, team_id, connection, who, later)
 
 
 def remember(here: Team) -> None:
@@ -134,30 +146,53 @@ def flush(here: Team) -> dict:
     """Sends every change that waits: files in one commit, then labels. {committed, labels, error, waiting}. Safe to call often: with nothing to send it's one look at the database.
 
     `waiting`: something is left, and it's worth trying again. A file that was changed in both places isn't: that needs a person."""
+    return send(here)[0]
+
+
+def send(here: Team) -> tuple[dict, bool]:
+    """`flush`, and whether trying again by itself can help: not when a person has to do something first.
+
+    One at a time for each team, also across servers: a second one leaves it to the first, and is told to come back."""
     out: dict = {"committed": False, "labels": 0, "error": None, "waiting": False}
+    again = False
     if not here.provider:
-        return out
+        return out, again
     with space.use(here):
+        mine = ""
         with db.session() as s:
             waits = bool(here.files.changed()), not here.offline and bool(s.scalar(select(func.count()).select_from(LabelChange)))
+            if any(waits) and float(db.get(s, "flushing") or 0) < time.time():
+                mine = str(time.time() + LEASE)
+                db.put(s, "flushing", mine)
         if not any(waits):
-            return out
-        if waits[0]:
-            try:
-                r = here.files.push()
-                out["committed"] = bool(r["sent"])
-                if n := len(r["conflicts"]):
-                    out["error"] = f"{r['conflicts'][0]}{f' and {n - 1} more' if n > 1 else ''} {'was' if n == 1 else 'were'} also changed on GitHub. Choose which version to keep"
-            except (backup.Later, Problem, GithubError) as e:
-                out["error"], out["waiting"] = str(e), True
+            return out, again
+        if not mine:
+            out["waiting"] = True
+            return out, True
+        try:
+            if waits[0]:
+                try:
+                    r = here.files.push()
+                    out["committed"] = bool(r["sent"])
+                    if n := len(r["conflicts"]):
+                        out["error"] = f"{r['conflicts'][0]}{f' and {n - 1} more' if n > 1 else ''} {'was' if n == 1 else 'were'} also changed on GitHub. Choose which version to keep"
+                except (backup.Later, Problem, GithubError) as e:
+                    out["error"], out["waiting"] = str(e), True
+                    # A Problem needs a person, except a busy team. So does a connection that was withdrawn
+                    again = not (isinstance(e, Refused) or isinstance(e.__cause__, Refused) or isinstance(e, Problem) and not isinstance(e, Conflict))
+                with db.session() as s:
+                    db.put(s, "backup_error", out["error"] or "")
+            if waits[1]:
+                out["labels"], error = push.push()
+                out["error"], out["waiting"] = out["error"] or error, out["waiting"] or bool(error)
+                again = again or bool(error) and not here.refused
+            remember(here)
+        finally:
             with db.session() as s:
-                db.put(s, "backup_error", out["error"] or "")
-        if waits[1]:
-            out["labels"], error = push.push()
-            out["error"], out["waiting"] = out["error"] or error, out["waiting"] or bool(error)
-        remember(here)
+                if db.get(s, "flushing") == mine:
+                    db.put(s, "flushing", "")
     log.info("team %s: files %s, %s issues labelled%s", here.id, "sent" if out["committed"] else "not sent", out["labels"], ", with a problem" if out["error"] else "")
-    return out
+    return out, again
 
 
 def usage(here: Team) -> dict:

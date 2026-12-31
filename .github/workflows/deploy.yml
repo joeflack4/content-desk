@@ -71,12 +71,15 @@ jobs:
           SECRETS: ${{ vars.APP_SECRETS }}
           MAIL_FROM: ${{ vars.MAIL_FROM }}
           P: ${{ vars.GCP_PROJECT }}
+          # Sending in the background, from `terraform output` in infra/. Without them it's off
+          TASKS_QUEUE: ${{ vars.TASKS_QUEUE }}
+          TASKS_ACCOUNT: ${{ vars.TASKS_ACCOUNT }}
         run: |
           set -euo pipefail
           gcloud run deploy content-desk --source . --project "$P" --region "${{ vars.GCP_REGION }}" \
             --build-service-account "projects/$P/serviceAccounts/${{ vars.GCP_BUILD_AS }}" --service-account "${{ vars.GCP_RUN_AS }}" \
             --no-invoker-iam-check --min-instances 0 --max-instances 1 --concurrency 40 --cpu 1 --memory 512Mi --timeout 120 \
-            --set-env-vars "^|^APP_URL=${{ vars.APP_URL }}|MAIL_FROM=$MAIL_FROM" --set-secrets "$SECRETS" --quiet
+            --set-env-vars "^|^APP_URL=${{ vars.APP_URL }}|MAIL_FROM=$MAIL_FROM|TASKS_QUEUE=$TASKS_QUEUE|TASKS_ACCOUNT=$TASKS_ACCOUNT" --set-secrets "$SECRETS" --quiet
       - name: Look at the live app
         run: |
           set -euo pipefail

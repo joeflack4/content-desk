@@ -42,4 +42,4 @@ What was under a heading but wasn't posted goes to the notes of that post. Secti
 
 ## What waits for GitHub
 
-On the web each change is saved in the database first, so it doesn't need GitHub. `store_edits` holds the files that GitHub doesn't have yet, and `label_changes` the labels. The page asks the server to send all of it in one commit, some seconds after the last change, and again each minute while something is left. The top bar says how much waits, and why.
+On the web each change is saved in the database first, so it doesn't need GitHub. `store_edits` holds the files that GitHub doesn't have yet, and `label_changes` the labels. The page asks the server to send all of it in one commit, some seconds after the last change, and again each minute while something is left. If the page is closed, a background task sends it ([web.md](web.md#sending-in-the-background)). The top bar says how much waits, and why.

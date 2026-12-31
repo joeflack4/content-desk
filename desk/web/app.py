@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 
-from . import accounts, bridge, config, github_app, log, schema, tables, teams
+from . import accounts, bridge, config, github_app, internal, log, schema, tables, teams
 from .common import SESSION, db, hashed, now, sender
 
 # As in the local app: nothing from other sites is loaded, and no site may show the app in a frame.
@@ -103,6 +103,8 @@ class Gate:
                 if cfg.secure and request.headers.get("host") != cfg.host:      # Cloud Run's own address: signing in works only at ours
                     return await RedirectResponse(cfg.app_url + "/", 308)(scope, receive, respond)
                 return await self.app(scope, receive, respond)
+            if path.startswith("/api/internal/"):       # Google's calls. No cookie counts: internal.py checks the token
+                return await self.app(scope, receive, respond)
             if token := request.cookies.get(cfg.cookie):
                 state["account_id"], renew = await run_in_threadpool(signed_in, engine, token)
                 state["renewed"] = token if renew else None
@@ -154,6 +156,7 @@ def create_app(cfg: config.Config | None = None) -> FastAPI:
     app.include_router(accounts.routes)
     app.include_router(github_app.routes)
     app.include_router(teams.routes)
+    app.include_router(internal.routes)
     bridge.mount_content_routes(app)
     if DIST.exists():
         app.mount("/", StaticFiles(directory=DIST, html=True))

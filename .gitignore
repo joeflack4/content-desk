@@ -12,3 +12,7 @@ web/test-results/
 .env*
 **/AGENTS.local.md
 **/CLAUDE.local.md
+# Terraform: its state and your values stay on your computer
+.terraform/
+*.tfstate*
+*.tfvars

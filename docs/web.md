@@ -40,11 +40,24 @@ The web version is about text. It never opens a media file or passes one on: it 
 
 - **Every change is saved in the database first.** So nobody waits for GitHub, and nothing is lost while it can't be reached.
 - `store_edits` is the queue: the files that the provider doesn't have yet. `label_changes` is the one for labels. The page shows both (`data.github.files`, `data.github.waiting`).
-- **They go by themselves, together** (`team.flush`, `TableFiles.push`): all files in one commit, then the labels. A server only has a processor while it answers a request, so there's no background thread: the page asks for it (`POST /api/flush`) some seconds after the last change, and again while something is left. The next visit does it if the page was closed.
+- **They go by themselves, together** (`team.flush`, `TableFiles.push`): all files in one commit, then the labels. A server only has a processor while it answers a request, so there's no background thread. Three things ask it to send:
+  - The page (`POST /api/flush`), some seconds after the last change, and again while something is left.
+  - A Cloud Task, 30 to 60 seconds after a change, also when the page was closed. See below.
+  - Cloud Scheduler, once a day, for whatever still waits. Without these two, the next visit does it.
+- **One send at a time for each team.** A second one does nothing and is told to come back.
 - **The team isn't locked while GitHub answers.** What changes meanwhile waits for the next round.
 - **A file that was changed in both places** stays behind, and the rest goes. Somebody chooses: `POST /api/files/keep` or `/api/files/discard`. `planning.json` is merged instead (`backup.merge`).
 - Locally it's different: texts wait for the **Commit files** button, because other programs work in the same folder.
 - Opening a team reads what's new, if the last time was more than five minutes ago (`team.pull(space, always=False)`).
+
+## Sending in the background
+
+On when `TASKS_QUEUE` (`projects/…/locations/…/queues/…`) and `TASKS_ACCOUNT` (a service account's email) are both set. `desk/web/tasks.py` and `internal.py`.
+
+- **A task for each change**, made after it's saved. Changes within 30 seconds share one, by its name, and it's due after each of them. If it can't be made, the save still works, and the daily run sends it.
+- **Two addresses that only Google calls:** `POST /api/internal/flush/{team}` and `/api/internal/daily`, which makes a task for each team with something waiting. They take Google's signed token for `TASKS_ACCOUNT` and `APP_URL`, and no cookie. 404 when it's off.
+- **Google tries again** only when that can help (503), about 15 minutes long. A conflict or a withdrawn connection waits for a person.
+- Nothing looks into the database on a timer but the daily run, so it can sleep.
 
 ## Database
 
@@ -100,3 +113,4 @@ For an address of your own, map it to the service in Cloud Run ("Manage custom d
 3. `gh workflow run deploy.yml`. `tools/logs.sh` shows the logs.
 4. The first account: `python -m desk.web.admin make-account`, and `load-local` to move a local installation into its team.
 5. For GitHub: `tools/register_github_app.py <address>`, add `GITHUB_APP=content-desk-github-app:latest` to `APP_SECRETS`, and deploy again.
+6. To send in the background: in `infra/`, copy `terraform.tfvars.example` to `terraform.tfvars`, fill it in, and run `terraform init` and `terraform apply`. It adds a queue, a daily job and a service account, and changes nothing that's there. Set the repo's variables `TASKS_QUEUE` and `TASKS_ACCOUNT` to what it prints, and deploy. Terraform's state stays in that folder, so keep it.

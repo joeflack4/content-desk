@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars, which git ignores, and put your own values in
+project         = "your-project-id"
+app_url         = "https://desk.example.com"
+runtime_account = "content-desk-runtime@example.com" # the repo's variable GCP_RUN_AS
