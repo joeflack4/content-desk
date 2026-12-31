@@ -30,7 +30,6 @@ test('waiting shows a spinner: the first load, and a change on its way', async (
   await expect(page.getByText('Loading…')).toBeVisible();         // no server to wake up locally
   answer();
   await expect(page.getByRole('navigation')).toBeVisible();
-  const item = (await (await request.get('/api/data')).json()).items[0] as { id: number };
   let finish = () => {};
   const slow = new Promise<void>((done) => { finish = done; });
   await page.route('**/api/sync', async (r) => { await slow; await r.continue(); });
@@ -39,6 +38,7 @@ test('waiting shows a spinner: the first load, and a change on its way', async (
   finish();
   await expect(page.locator('.sync .spinner')).toHaveCount(0);
   await page.route('**/api/priority', async (r) => { await new Promise((done) => setTimeout(done, 1500)); await r.continue(); });
+  const item = (await (await request.get('/api/data')).json()).items[0] as { id: number };
   await page.goto(`/#/content/${item.id}/full`);
   await expect(page.locator('.item h1')).toBeVisible();
   await page.locator('.item h1').click({ position: { x: 1, y: 1 } });
