@@ -17,21 +17,17 @@ form.narrow { max-width: 380px; }
 .repos { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2px; max-height: 40vh; overflow: auto; min-width: 0; }
 .repos label { display: flex; align-items: center; gap: 8px; padding: 4px 2px; cursor: pointer; overflow-wrap: anywhere; }
 .media-links { margin: 0; padding-left: 18px; overflow-wrap: anywhere; }
-.start { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--selected); }
+.no-posts { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--selected); }
 .usage { list-style: none; padding: 0; margin: 0; }
 .usage li { margin-bottom: 12px; }
 .bar { height: 6px; margin-top: 4px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); }
 .bar.high i { background: var(--warn); }
 .usage-note { color: var(--warn); font-size: 12px; white-space: nowrap; }
-.account-btn span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 .btn[aria-disabled=true], .segmented button[aria-disabled=true] { opacity: .45; cursor: default; }
 .btn[aria-disabled=true]:hover:not(:disabled) { background: var(--raised); border-color: var(--line-strong); }
 
 @media (max-width: 760px) {
-  .topbar nav { width: auto; flex: 1; }
-  .account-btn { order: 1; }
-  .account-btn span, .account-btn .icon + span + .icon { display: none; }
   .search { order: 2; flex-basis: 60%; }
   .sync { order: 3; }
   .usage-note { order: 6; width: 100%; }

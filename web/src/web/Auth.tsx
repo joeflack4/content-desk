@@ -1,5 +1,6 @@
 // The pages you see without an app behind them: sign up, sign in, the links from mails, and making a first team.
 import { useEffect, useState, type ReactNode } from 'react';
+import { Spinner } from '../components/ui';
 import { client, type Me } from './client';
 import { Field, Form } from './forms';
 
@@ -115,7 +116,7 @@ export function Invite({ me, token, joined, signedIn, signOut }: { me: Me; token
   const [have, setHave] = useState(false);
   useEffect(() => { client.readInvite(token).then((r) => setTeam(r.team), (e: Error) => setError(e.message)); }, [token]);
   if (error) return <Card title="Invite"><p role="alert">{error}</p><p><a href={me.account ? '#/blasts' : '#/signin'}>{me.account ? 'Open Content Desk' : 'Sign in'}</a></p></Card>;
-  if (team === null) return <Card title="Invite"><p>Loading…</p></Card>;
+  if (team === null) return <Card title="Invite"><p><Spinner label="Loading…" /></p></Card>;
   return (
     <Card title={`Join ${team}`}>
       {me.account ? (

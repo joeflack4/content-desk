@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { realApi } from './api';
 import { App } from './App';
+import { Loading } from './components/Loading';
 import type { Me } from './web/client';
 import { fromGithub } from './web/github';
 import './styles.css';
@@ -17,6 +18,7 @@ async function start() {
   const root = createRoot(document.getElementById('root')!);
   if (new URLSearchParams(location.search).has('mock')) return root.render(<App api={(await import('./mock')).createMockApi()} />);
   const github = fromGithub();               // before anything else, so that the code doesn't stay in the address
+  root.render(<div className="splash"><Loading web /></div>);       // a sleeping server takes a while to answer
   let me: Me | null;
   try {
     me = await whoAmI();
