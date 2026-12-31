@@ -2,9 +2,18 @@ import { expect, test, type Page } from '@playwright/test';
 import type { Data, Item, ItemText } from '../src/types';
 
 const PASSWORD = 'correct horse battery';
-const menu = (page: Page) => page.getByRole('button', { name: /^Settings\. Team:/ });
-const choose = async (page: Page, what: string) => { await menu(page).click(); await page.locator('.popover').getByRole('button', { name: what, exact: true }).click(); };
-const inTeam = (page: Page, name: string) => expect(menu(page)).toHaveAccessibleName(`Settings. Team: ${name}`);
+const menu = (page: Page) => page.getByRole('button', { name: 'Menu', exact: true });
+/** The page may draw anew while the menu opens, so a click can find it gone: then once more. */
+const choose = (page: Page, what: string) => expect(async () => {
+  if (!await page.locator('.popover').isVisible()) await menu(page).click();
+  await page.locator('.popover').getByRole('button', { name: what, exact: true }).click({ timeout: 1000 });
+}).toPass();
+/** What the menu says. Again if it opened on the page from before. */
+const inTeam = (page: Page, name: string) => expect(async () => {
+  if (!await page.locator('.popover').isVisible()) await menu(page).click({ timeout: 1000 });
+  await expect(page.locator('.popover')).toContainText(`Team: ${name}`, { timeout: 500 });
+  await page.keyboard.press('Escape');
+}).toPass();
 
 async function signIn(page: Page, email: string, password = PASSWORD) {
   await page.goto('/');
@@ -18,15 +27,16 @@ async function signIn(page: Page, email: string, password = PASSWORD) {
 const item: Item = {
   id: 1, number: 1, audience: null, key: 'posts/garden/social-posts.md#X@x', title: 'Watering reminders', title_set: false, group: 'written', kind: 'post', platform: 'x', status: 'ready',
   post_priority: 2, post_priority_from: 'you', creation_priority: null, issues: [], labels: [], project: 'garden', effort: null, blasts: [], links: [], folder: 'posts/garden', path: 'posts/garden/social-posts.md',
-  section: 'X', words: 3, chars: 20, over_limit: false, no_description: false, gaps: [], seconds: null, url: null, posted_at: null, updated_at: '2026-01-01T00:00:00Z', text: 'Water your plants.',
+  section: 'X', words: 3, chars: 20, notes: '', scheduled_on: null, scheduled_time: null, comments: 0, over_limit: false, no_description: false, gaps: [], seconds: null, url: null, posted_at: null, updated_at: '2026-01-01T00:00:00Z', text: 'Water your plants.',
 };
 const data: Data = {
   items: [item], issues: [], labels: [], blasts: [], platforms: [{ id: 'x', name: 'X', has_subject: false, limit: 280 }],
+  posting: Object.fromEntries(['medium', 'linkedin', 'x', 'bluesky', 'youtube'].map((p) => [p, { url: 'https://example.com/new', usual: 'https://example.com/new', username: null }])) as Data['posting'],
   coverage: { settled: [], unlinked_items: [], unclaimed_files: [], unknown_issues: [], ideas_without_content: [], files: 1 },
-  github: { waiting: 0, error: null, last_sync: null, last_push: null, backup_error: null },
+  github: { files: [], waiting: 0, error: null, last_sync: null, last_push: null, backup_error: null },
 };
 const body = 'Water your plants. ![The bed](https://example.com/bed.png) ![The map](map.png)';
-const text: ItemText = { id: 1, has_subject: false, subject: '', body, notes: '', script: null, hash: 'h', shared_with: [], previews: [],
+const text: ItemText = { id: 1, has_subject: false, subject: '', body, notes: '', script: null, hash: 'h', previews: [],
   media: [{ path: 'posts/garden/clip.mp4', url: 'https://github.com/sam/garden/blob/main/posts/garden/clip.mp4' }, { path: 'posts/garden/map.png', url: null }] };
 async function withPost(page: Page) {
   await page.route('**/api/data', (r) => r.fulfill({ json: data }));
