@@ -11,3 +11,11 @@ it('finds pictures beside a text, and leaves other addresses alone', () => {
   for (const x of ['https://example.com/x.png', 'data:image/png;base64,AA', '/x.png', '../../../x.png']) expect(fileUrl('posts/a', x)).toBe(x);
   expect(toPreview('![A map](map.svg)', 'posts/a')).toContain('src="api/file?path=posts%2Fa%2Fmap.svg"');
 });
+
+it('formats a short post too, and keeps its single line breaks', () => {
+  const html = toPreview('## Head\n\n**bold** one\ntwo\n\n- a', 'posts/a', true);
+  expect(html).toContain('<h2>Head</h2>');
+  expect(html).toContain('<strong>bold</strong> one<br>two');
+  expect(html).toContain('<li>a</li>');
+  expect(toPreview('one\ntwo', 'posts/a')).not.toContain('<br>');
+});

@@ -39,6 +39,7 @@ const item: Item = {
   id: 1, number: 1, audience: null, key: 'posts/garden/article.md', title: 'Watering reminders', title_set: false, group: 'written', kind: 'article', platform: 'medium', status: 'ready',
   post_priority: 2, post_priority_from: 'you', creation_priority: null, issues: [], labels: [], project: 'garden', effort: null, blasts: [], links: [], folder: 'posts/garden', path: 'posts/garden/article.md',
   section: null, words: 3, chars: 20, over_limit: false, no_description: false, gaps: [], seconds: null, url: null, posted_at: null, updated_at: '2026-01-01T00:00:00Z', text: 'Water your plants.',
+  notes: '', scheduled_on: null, scheduled_time: null, comments: 0,
 };
 const data: Data = {
   items: [item], issues: [], labels: [], blasts: [], platforms: [{ id: 'medium', name: 'Medium', has_subject: false, limit: null }],
@@ -47,6 +48,7 @@ const data: Data = {
 };
 const text: ItemText = { id: 1, has_subject: false, subject: '', body: 'Water your plants.', notes: '', script: null, hash: 'h', shared_with: [], previews: [], media: [] };
 async function withPost(page: Page) {
+  await page.route('**/api/items/1/comments', (r) => r.fulfill({ json: { comments: [] } }));
   await page.route('**/api/data', (r) => r.fulfill({ json: data }));
   await page.route('**/api/items/1/text', (r) => r.fulfill({ json: text }));
 }

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { counts } from '../logic/count';
 import { PLATFORM_NAMES, versionsOn, WRITTEN } from '../logic/fields';
 import type { Data, Item, Platform } from '../types';
@@ -33,23 +34,31 @@ export function Versions({ item, data, adding, openItem, add }: { item: Item; da
   );
 }
 
-export function NewVersion({ draft, change, item, limit, source, saving, save }: {
+export function NewVersion({ draft, change, item, limit, source, saving, save, tried }: {
   draft: Draft; change: (d: Draft | null) => void; item: Item; limit: number | null; source: { subject: string; body: string }; saving: boolean; save: () => void;
+  tried: number /* Save was asked while something was missing */;
 }) {
   const name = PLATFORM_NAMES[draft.platform];
   const c = counts(draft.body, draft.platform, 'post', limit);
   const article = draft.platform === 'medium';
+  const subjectBox = useRef<HTMLInputElement>(null);
+  const bodyBox = useRef<HTMLTextAreaElement>(null);
+  const noSubject = article && !draft.subject.trim();
+  const noBody = !draft.body.trim();
+  useEffect(() => { if (tried) (noSubject ? subjectBox : bodyBox).current?.focus(); }, [tried]);
   return (
     <>
       <p className="muted">A new text for {name}. The {PLATFORM_NAMES[item.platform]} text stays as it is.</p>
-      {article && <label className="field">Subject<input type="text" value={draft.subject} onChange={(e) => change({ ...draft, subject: e.target.value })} /></label>}
+      {article && <label className="field">Subject<input ref={subjectBox} type="text" value={draft.subject} aria-invalid={tried > 0 && noSubject} onChange={(e) => change({ ...draft, subject: e.target.value })} /></label>}
+      {tried > 0 && noSubject && <p className="why" role="alert">The article needs a subject.</p>}
       <div className="editor-bar">
         <button type="button" className="btn ghost" disabled={!!draft.body.trim()} onClick={() => change({ ...draft, subject: draft.subject || source.subject, body: source.body })}>Start from the {PLATFORM_NAMES[item.platform]} text</button>
         <span className="grow" />
         <button type="button" className="btn ghost" onClick={() => change(null)}>Cancel</button>
-        <button type="button" className="btn primary" disabled={!draft.body.trim() || (article && !draft.subject.trim()) || saving} data-tip="Cmd/Ctrl+S" onClick={save}>{saving ? 'Saving…' : `Save for ${name}`}</button>
+        <button type="button" className="btn primary" disabled={saving} data-tip="Cmd/Ctrl+S" onClick={save}>{saving ? 'Saving…' : `Save for ${name}`}</button>
       </div>
-      <div className="editor"><textarea key={draft.platform} autoFocus aria-label={`Text for ${name}`} value={draft.body} spellCheck onChange={(e) => change({ ...draft, body: e.target.value })} /></div>
+      {tried > 0 && noBody && <p className="why" role="alert">Type the text first.</p>}
+      <div className="editor"><textarea ref={bodyBox} key={draft.platform} autoFocus aria-label={`Text for ${name}`} aria-invalid={tried > 0 && noBody} value={draft.body} spellCheck onChange={(e) => change({ ...draft, body: e.target.value })} /></div>
       <p className="counts"><span>{c.words} words</span><span className={c.over ? 'over' : ''}>{c.chars}{limit ? ` / ${limit}` : ''} characters{c.over ? ' (too long)' : ''}</span></p>
     </>
   );

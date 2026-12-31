@@ -274,6 +274,7 @@ function Posts({ row: { blast, posts }, data, actions, openId, openPost, more, w
               onDragEnd={() => setDrag(null)}>
               <span className="grip" aria-hidden="true"><Icon name="drag" /></span>
               <span className="num muted">{i + 1}</span>
+              <span className="num muted">#{item.number}</span>
               <PriorityMark level={item.post_priority} />
               <button type="button" className="link grow" data-cut onClick={() => openPost(item.id)}>{item.title}</button>
               {others.length > 0 && <span className="chip also" data-tip={`Also in:\n${others.join('\n')}`}>Also in {others.length === 1 ? others[0] : `${others.length} blasts`}</span>}
