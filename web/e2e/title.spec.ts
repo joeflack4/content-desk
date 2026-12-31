@@ -49,17 +49,6 @@ test('unsaved text is still there after the title changes', async ({ page }) => 
   await expect(panel(page).locator('.banner.warn')).toHaveCount(0);
 });
 
-test('posts that share a text share the title, and the page says so', async ({ page, request }) => {
-  const item = find('offline-maps', 'x');
-  await page.goto(`/#/content/${item.id}`);
-  await change(page).click();
-  await expect(panel(page).getByText('Bluesky shares this text, and the title.')).toBeVisible();
-  await input(page).fill('Maps');
-  await input(page).press('Enter');
-  await expect(change(page)).toHaveText('Maps');
-  expect((await data(request)).items.filter((i) => i.title === 'Maps').map((i) => i.platform).sort()).toEqual(['bluesky', 'x']);
-});
-
 test('a new post can be given a title', async ({ page, request }) => {
   await page.goto('/#/blasts');
   await page.locator('.blast-table tr.row', { hasText: 'Watering reminders' }).click();

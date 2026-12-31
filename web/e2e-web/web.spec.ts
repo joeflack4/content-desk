@@ -19,6 +19,7 @@ const item: Item = {
   id: 1, number: 1, audience: null, key: 'posts/garden/social-posts.md#X@x', title: 'Watering reminders', title_set: false, group: 'written', kind: 'post', platform: 'x', status: 'ready',
   post_priority: 2, post_priority_from: 'you', creation_priority: null, issues: [], labels: [], project: 'garden', effort: null, blasts: [], links: [], folder: 'posts/garden', path: 'posts/garden/social-posts.md',
   section: 'X', words: 3, chars: 20, over_limit: false, no_description: false, gaps: [], seconds: null, url: null, posted_at: null, updated_at: '2026-01-01T00:00:00Z', text: 'Water your plants.',
+  notes: '', scheduled_on: null, scheduled_time: null, comments: 0,
 };
 const data: Data = {
   items: [item], issues: [], labels: [], blasts: [], platforms: [{ id: 'x', name: 'X', has_subject: false, limit: 280 }],
@@ -29,6 +30,7 @@ const body = 'Water your plants. ![The bed](https://example.com/bed.png) ![The m
 const text: ItemText = { id: 1, has_subject: false, subject: '', body, notes: '', script: null, hash: 'h', shared_with: [], previews: [],
   media: [{ path: 'posts/garden/clip.mp4', url: 'https://github.com/sam/garden/blob/main/posts/garden/clip.mp4' }, { path: 'posts/garden/map.png', url: null }] };
 async function withPost(page: Page) {
+  await page.route('**/api/items/1/comments', (r) => r.fulfill({ json: { comments: [] } }));
   await page.route('**/api/data', (r) => r.fulfill({ json: data }));
   await page.route('**/api/items/1/text', (r) => r.fulfill({ json: text }));
 }
@@ -159,9 +161,9 @@ test('pictures and videos are plain links, and nothing is loaded', async ({ page
   await expect(media.getByRole('link')).toHaveCount(1);
   await expect(page.locator('.panel img, .panel video')).toHaveCount(0);
   await page.getByRole('radio', { name: 'Preview' }).click();
-  await expect(page.locator('.preview.md').getByRole('link', { name: 'The bed' })).toHaveAttribute('href', 'https://example.com/bed.png');
-  await expect(page.locator('.preview.md')).toContainText('The map');
-  await expect(page.locator('.preview.md img')).toHaveCount(0);
+  await expect(page.locator('.preview .md').getByRole('link', { name: 'The bed' })).toHaveAttribute('href', 'https://example.com/bed.png');
+  await expect(page.locator('.preview .md')).toContainText('The map');
+  await expect(page.locator('.preview .md img')).toHaveCount(0);
   expect(loaded).toEqual([]);
 });
 
