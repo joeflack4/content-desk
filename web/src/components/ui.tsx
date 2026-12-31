@@ -29,6 +29,7 @@ export function Icon({ name }: { name: keyof typeof PATHS }) {
   );
 }
 
+/** Shown wherever the page waits. */
 export function Spinner({ label }: { label?: string }) {
   return <span className="spinner-line" role="status"><span className="spinner" aria-hidden="true" />{label}</span>;
 }

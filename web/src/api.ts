@@ -45,6 +45,8 @@ export interface Api {
   commit(id: number, blast: number | null, paths: string[]): WithData<{ message: string }>;
   /** Web only: these files are again as they are on GitHub. */
   discard(paths: string[]): WithData;
+  /** Web only: these files stay as they are here, also where GitHub has something else. */
+  keepMine(paths: string[]): WithData;
   getChat(id: number, blast: number | null): Promise<ChatView>;
   ask(id: number, blast: number | null, text: string): Promise<ChatView>;
   /** Calls `grow` each time the answer grows, then `end`. Returns a way to stop looking. */
@@ -117,6 +119,7 @@ export function makeApi(team: number | null, changed?: () => void): Api {
     uncommitted: (id, blast) => GET(`/api/items/${id}/uncommitted${withBlast(blast, '?')}`),
     commit: (id, blast, paths) => POST(`/api/items/${id}/commit${withBlast(blast, '?')}`, { paths }),
     discard: (paths) => POST('/api/files/discard', { paths }),
+    keepMine: (paths) => POST('/api/files/keep', { paths }),
     getChat: (id, blast) => GET(`/api/chat?item=${id}${withBlast(blast, '&')}`),
     ask: (id, blast, text) => POST('/api/chat', { item: id, blast, text }),
     watch: (key, grow, end) => {

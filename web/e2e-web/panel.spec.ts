@@ -2,7 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const PASSWORD = 'correct horse battery';
-const menu = (page: Page) => page.getByRole('button', { name: /^Settings\. Team:/ });
+const menu = (page: Page) => page.getByRole('button', { name: 'Menu' });
 const choose = async (page: Page, what: string) => { await menu(page).click(); await page.locator('.popover').getByRole('button', { name: what, exact: true }).click(); };
 const panel = (page: Page) => page.locator('.panel');
 

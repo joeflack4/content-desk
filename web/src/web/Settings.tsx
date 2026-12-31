@@ -1,30 +1,27 @@
 // The menu at the top right, and the pages it opens.
-import { useEffect, useState } from 'react';
-import { Dialog, fmtDate, fmtSize, Icon, Popover } from '../components/ui';
+import { useEffect, useState, type ReactNode } from 'react';
+import { MainMenu } from '../components/MainMenu';
+import { Dialog, fmtDate, fmtSize, Spinner } from '../components/ui';
 import { client, type Me, type NewInvite, type TeamDetail, type TeamName, type Usage, type Use } from './client';
 import { Field, Form } from './forms';
 
 export const ALERT = 0.75;      // from this share of a limit on, the app says so
 const percent = (u: Use) => `${Math.round(u.share * 100)}%`;
 
-export function Menu({ me, team, pick, signOut }: { me: Me; team: TeamName; pick: (id: number) => void; signOut: () => void }) {
+export function Menu({ me, team, pick, signOut, help }: { me: Me; team: TeamName; pick: (id: number) => void; signOut: () => void; help: () => void }) {
   const others = me.teams.filter((t) => t.id !== team.id);
+  const open = (close: () => void, hash: string) => { close(); location.hash = hash; };
   return (
-    <Popover className="btn account-btn" ariaLabel={`Settings. Team: ${team.name}`} label={<><Icon name="user" /> <span>{team.name}</span> <Icon name="down" /></>}>
-      {(close) => {
-        const open = (hash: string) => { close(); location.hash = hash; };
-        return (
-          <div className="menu">
-            <p className="menu-title">Team: {team.name}</p>
-            {others.map((t) => <button key={t.id} type="button" onClick={() => { close(); pick(t.id); }}>Switch to {t.name}</button>)}
-            <button type="button" onClick={() => open('#/teams')}>All teams</button>
-            <button type="button" onClick={() => open('#/team')}>Team settings</button>
-            <button type="button" onClick={() => open('#/account')}>Account settings</button>
-            <button type="button" onClick={() => { close(); signOut(); }}>Sign out</button>
-          </div>
-        );
-      }}
-    </Popover>
+    <MainMenu help={help} who={{ user: me.account!.name, team: team.name }}
+      before={(close) => (
+        <div className="menu-entries menu">
+          {others.map((t) => <button key={t.id} type="button" onClick={() => { close(); pick(t.id); }}>Switch to {t.name}</button>)}
+          <button type="button" onClick={() => open(close, '#/teams')}>All teams</button>
+          <button type="button" onClick={() => open(close, '#/team')}>Team settings</button>
+          <button type="button" onClick={() => open(close, '#/account')}>Account settings</button>
+        </div>
+      )}
+      after={(close) => <button type="button" onClick={() => { close(); signOut(); }}>Sign out</button>} />
   );
 }
 
@@ -65,7 +62,7 @@ function CopyLink({ invite }: { invite: NewInvite }) {
   );
 }
 
-export function TeamSettings({ me, id, changed, left, connection }: { me: Me; id: number; changed: () => Promise<unknown>; left: () => Promise<unknown>; connection: (on: boolean) => void }) {
+export function TeamSettings({ me, id, changed, left, connection, addresses }: { me: Me; id: number; changed: () => Promise<unknown>; left: () => Promise<unknown>; connection: (on: boolean) => void; addresses: ReactNode }) {
   const [team, setTeam] = useState<TeamDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -84,7 +81,7 @@ export function TeamSettings({ me, id, changed, left, connection }: { me: Me; id
   };
   const load = () => client.team(id).then((t) => { setTeam(t); setError(null); }, (e: Error) => setError(e.message));
   useEffect(() => { client.team(id).then((t) => { setTeam(t); setName(t.name); }, (e: Error) => setError(e.message)); }, [id]);
-  if (!team) return <div className="page settings">{error ? <p role="alert">{error}</p> : <p>Loading…</p>}</div>;
+  if (!team) return <div className="page settings">{error ? <p role="alert">{error}</p> : <Spinner label="Loading…" />}</div>;
   return (
     <div className="page settings">
       <section>
@@ -126,6 +123,10 @@ export function TeamSettings({ me, id, changed, left, connection }: { me: Me; id
             </ul>
           </>
         )}
+      </section>
+      <section>
+        <h2>Post addresses</h2>
+        {addresses}
       </section>
       <section>
         <h2>Content</h2>
@@ -212,7 +213,7 @@ export function Account({ me, team, changed, loadUsage }: { me: Me; team: TeamNa
       <section>
         <h2>Usage of {team.name}</h2>
         {error && <p role="alert">{error}</p>}
-        {!usage && !error && <p>Loading…</p>}
+        {!usage && !error && <Spinner label="Loading…" />}
         {usage && <ul className="usage">{usage.usage.map((u) => <Bar key={u.id} use={u} />)}</ul>}
         {usage && usage.unavailable.length > 0 && <><h2>Not shown</h2><ul>{usage.unavailable.map((x) => <li key={x}>{x}</li>)}</ul></>}
       </section>

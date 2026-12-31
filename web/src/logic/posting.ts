@@ -1,4 +1,4 @@
-import type { Data, Item } from '../types';
+import type { Data, Item, Platform } from '../types';
 import { cap, PLATFORM_NAMES } from './fields';
 
 /** Why there's nothing to post here. The server says the same: desk/posting.py. */
@@ -32,3 +32,21 @@ export function plan(posts: Item[], data: Data): Plan {
 }
 
 export const postLabel = (platform: Item['platform']) => (platform === 'none' ? 'Post' : `Post to ${PLATFORM_NAMES[platform]}`);
+
+export const MAX_ADDRESS = 6000;      // browsers and platforms give up on longer ones
+/** As the server takes it. */
+export const USERNAME = /^[\p{L}\p{N}_.-]{1,100}$/u;
+
+export const needsUsername = (url: string) => url.includes('{username}');
+
+/** The address of a new post. In one go, so that a {username} inside a post stays as it is. Too long: without the text. */
+export function buildAddress(url: string, text: string, username: string): string {
+  const fill = (body: string) => url.replace(/\{(text|username)\}/g, (_, hole) => encodeURIComponent(hole === 'text' ? body : username));
+  const full = fill(text);
+  return full.length > MAX_ADDRESS ? fill('') : full;
+}
+
+/** What's pasted: an article and a video have a title and then a text. */
+export function postText(platform: Platform, subject: string, body: string, title: string): string {
+  return platform === 'medium' || platform === 'youtube' ? `${subject || title}\n\n${body}` : body;
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Api } from './api';
+import { Addresses } from './components/Addresses';
 import { Blasts } from './components/Blasts';
 import { Chat } from './components/Chat';
 import { Commit } from './components/Commit';
@@ -8,15 +9,19 @@ import { IssuePanelBody } from './components/IssuePanel';
 import { Issues } from './components/Issues';
 import { ItemPanelBody, type Guard } from './components/ItemPanel';
 import { newListState, type KeyTarget, type ListState } from './components/ListView';
+import { Loading, useSlow } from './components/Loading';
+import { MainMenu } from './components/MainMenu';
 import { Panel } from './components/Panel';
+import { PostingContext } from './components/Post';
 import { Schedule } from './components/Schedule';
-import { Dialog, fmtDate, Icon, Popover } from './components/ui';
+import { Dialog, fmtDate, Icon, Popover, Spinner } from './components/ui';
 import { Tips } from './components/Tips';
 import { Unlinked, unlinkedCount } from './components/Unlinked';
 import { blastFor } from './logic/chat';
 import { parseHotkey } from './logic/hotkeys';
 import { usePersisted } from './prefs';
 import { useStore } from './store';
+import type { StatusProps } from './web/Status';
 
 const TABS = ['blasts', 'content', 'issues', 'unlinked'] as const;   // the first is what the app opens with
 type Tab = (typeof TABS)[number];
@@ -27,12 +32,15 @@ export type SettingsPage = (typeof SETTINGS)[number];
 export type Ask = (then: () => void) => void;
 /** What the web version adds. Local: none of it. */
 export interface WebParts {
-  bar: (ask: Ask) => ReactNode;
-  page: (which: SettingsPage, ask: Ask) => ReactNode;
+  /** The menu, and what belongs beside it. */
+  bar: (ask: Ask, help: () => void) => ReactNode;
+  page: (which: SettingsPage, ask: Ask, addresses: ReactNode) => ReactNode;
+  /** The top bar's line about GitHub. */
+  status: (given: Pick<StatusProps, 'gh' | 'api' | 'store'>) => ReactNode;
+  /** Says whether the page lists something that isn't on GitHub yet and could be sent. */
+  waiting: (something: boolean) => void;
   /** Whether the team has a repo. null: not known yet. */
   connected: boolean | null;
-  /** Why the last change didn't reach GitHub. */
-  error: string | null;
   /** Gives the web version the way to read everything again. */
   attach: (reload: () => void) => void;
   /** Called once, when the team's content is first on screen. */
@@ -56,11 +64,17 @@ const panelKey = (r: Route) => (r.id === null ? '' : r.tab === 'issues' ? `issue
 
 export function App({ api, web }: { api: Api; web?: WebParts }) {
   const onWeb = !!web;
-  const store = useStore(api);
+  const store = useStore(api, !onWeb);
   const { data, actions } = store;
   const [route, setRoute] = useState<Route>(() => parseRoute(location.hash, onWeb));
   const [leaving, setLeaving] = useState<(() => void) | null>(null);      // what waits for your answer about unsaved text
   const [help, setHelp] = useState(false);
+  const [addresses, setAddresses] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const saving = useSlow(store.changing);
+  const updating = useSlow(store.reading && !!data);
+  const posting = useMemo(() => ({ mutate: store.mutate, toast: store.toast }), [store.mutate, store.toast]);
+  const openHelp = useCallback(() => setHelp(true), []);
   const [queries, setQueries] = useState<Record<Tab, string>>({ content: '', issues: '', blasts: '', unlinked: '' });
   const [lists, setLists] = useState<{ content: ListState; issues: ListState }>(() => ({ content: newListState(), issues: newListState() }));
   const [width, setWidth] = usePersisted('desk.panel', 520);
@@ -80,6 +94,9 @@ export function App({ api, web }: { api: Api; web?: WebParts }) {
   const loaded = !!data;
   const attach = web?.attach, opened = web?.opened;
   useEffect(() => attach?.(store.load), [attach, store.load]);
+  const waiting = web?.waiting;
+  const left = !!data && data.github.waiting + data.github.files.filter((f) => !f.conflict).length > 0;
+  useEffect(() => waiting?.(left), [left, waiting]);
   useEffect(() => { if (loaded) opened?.(); }, [loaded, opened]);
   useEffect(() => { view.current?.querySelector(SCROLLS)?.scrollTo({ top: scrolled.current[route.tab] ?? 0 }); }, [route.tab, route.full, route.settings, loaded]);
 
@@ -133,6 +150,7 @@ export function App({ api, web }: { api: Api; web?: WebParts }) {
       const hotkey = parseHotkey(e);
       if (!hotkey) return;
       const r = routeRef.current;
+      if (hotkey.type === 'help') { e.preventDefault(); setHelp(true); return; }
       if (r.settings) return;
       const view = keys.current;
       if (hotkey.type === 'priority') {
@@ -161,7 +179,6 @@ export function App({ api, web }: { api: Api; web?: WebParts }) {
       if ((hotkey.type === 'up' || hotkey.type === 'down') && (r.full || target.closest('.panel'))) return;
       e.preventDefault();
       if (hotkey.type === 'search') search.current?.focus();
-      else if (hotkey.type === 'help') setHelp(true);
       else if (hotkey.type === 'tick') view?.tick();
       else if (hotkey.type === 'down') view?.move(1);
       else if (hotkey.type === 'up') view?.move(-1);
@@ -172,16 +189,43 @@ export function App({ api, web }: { api: Api; web?: WebParts }) {
 
   const labels = useMemo(() => new Map(data?.labels.map((l) => [l.name, l]) ?? []), [data?.labels]);
 
+  const shortcuts = help && (
+    <Dialog title="Keyboard shortcuts" onClose={() => setHelp(false)}>
+      <dl className="keys">
+        {[
+          ['1 to 6', 'Post priority: 1 very high, 6 low'],
+          ['Alt/Option + 1 to 6', 'Creation priority'],
+          ['0', 'Clear post priority'],
+          ['j / k or arrows', 'Move'],
+          ['x', 'Tick the row'],
+          ['Shift-click', 'Tick a range'],
+          ['Enter', 'Open the post, or open and close the blast'],
+          ['Esc', 'Close the panel, then clear the selection'],
+          ['/', 'Search'],
+          ['Cmd/Ctrl + S', 'Save the text'],
+          ['?', 'This help'],
+        ].map(([k, what]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{what}</dd></div>)}
+      </dl>
+      <p className="muted">Keys act on the ticked rows, or else on the row in focus or the open post.</p>
+      <p className="muted">Search: all words must match, "quotes" for a phrase, -word to leave out.</p>
+      <div className="dialog-actions"><button type="button" className="btn" autoFocus onClick={() => setHelp(false)}>Close</button></div>
+    </Dialog>
+  );
+
+  const menu = web ? web.bar(ask, openHelp) : (
+    <MainMenu help={openHelp} after={data ? (close) => <button type="button" onClick={() => { close(); setAddresses(true); }}>Post addresses</button> : undefined} />
+  );
   if (!data) {
     // The settings pages need no content, so they're there also when it can't be read.
-    if (route.settings) return <div className="app"><header className="topbar"><a href={`#/${TABS[0]}`}>Back</a><span className="grow" />{web!.bar(ask)}</header><main>{web!.page(route.settings, ask)}</main></div>;
+    if (route.settings) return <div className="app"><header className="topbar"><a href={`#/${TABS[0]}`}>Back</a><span className="grow" />{menu}</header><main>{web!.page(route.settings, ask, store.loadError ? <p role="alert">{store.loadError}</p> : <Spinner label="Loading…" />)}</main>{shortcuts}</div>;
     return (
       <div className="splash">
-        {web?.bar(ask)}
-        {store.loadError ? <><p role="alert">{store.loadError}</p><button type="button" className="btn" onClick={store.load}>Try again</button></> : <p>Loading…</p>}
+        {store.loadError ? <>{menu}<p role="alert">{store.loadError}</p><button type="button" className="btn" onClick={store.load}>Try again</button></> : <Loading web={onWeb} />}
+        {shortcuts}
       </div>
     );
   }
+  const sync = (force: boolean) => { setSyncing(true); void actions.sync(force).finally(() => setSyncing(false)); };
 
   const { tab, id, full, chat, settings } = route;
   const item = tab !== 'issues' && id !== null ? data.items.find((i) => i.id === id) : undefined;
@@ -195,6 +239,7 @@ export function App({ api, web }: { api: Api; web?: WebParts }) {
   const page = { data, query, actions, openId: id, openItem: open, close, keys };
 
   return (
+    <PostingContext.Provider value={posting}>
     <div className="app">
       <header className="topbar">
         <nav aria-label="Screens">
@@ -207,27 +252,30 @@ export function App({ api, web }: { api: Api; web?: WebParts }) {
         <input ref={search} className="search" type="search" hidden={!!settings} aria-label={`Search ${TAB_NAMES[tab].toLowerCase()}`} placeholder="Search   /" value={query}
           onChange={(e) => setQueries((q) => ({ ...q, [tab]: e.target.value }))}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); if (query) setQueries((q) => ({ ...q, [tab]: '' })); else e.currentTarget.blur(); } }} />
-        <div className="github" role="status">
-          {gh.waiting > 0 && <button type="button" className="link warn" data-tip="Send them now" onClick={() => void actions.push()}>{gh.waiting} label {gh.waiting === 1 ? 'change' : 'changes'} waiting</button>}
-          {gh.error && <span className="over" data-tip={gh.error}>GitHub: {gh.error}</span>}
-          {gh.backup_error && <span className="link warn" data-tip={gh.backup_error}>Priorities not committed yet</span>}
-          {web?.error && web.error !== gh.error && web.error !== gh.backup_error && <span className="over" data-tip={web.error}>GitHub: {web.error}</span>}
-          {!gh.waiting && !gh.error && <span className="muted">{gh.last_sync ? `Synced ${fmtDate(gh.last_sync)}, ${new Date(gh.last_sync).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : 'Not synced yet'}</span>}
+        <div className="status-area">
+          {(saving || updating) && <Spinner label={saving ? 'Saving…' : 'Updating…'} />}
+          {web ? web.status({ gh, api, store }) : (
+            <div className="github" role="status">
+              {gh.waiting > 0 && <button type="button" className="link warn" data-tip="Send them now" onClick={() => void actions.push()}>{gh.waiting} label {gh.waiting === 1 ? 'change' : 'changes'} waiting</button>}
+              {gh.error && <span className="over" data-tip={gh.error}>GitHub: {gh.error}</span>}
+              {gh.backup_error && <span className="link warn" data-tip={gh.backup_error}>Priorities not committed yet</span>}
+              {!gh.waiting && !gh.error && <span className="muted">{gh.last_sync ? `Synced ${fmtDate(gh.last_sync)}, ${new Date(gh.last_sync).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : 'Not synced yet'}</span>}
+            </div>
+          )}
         </div>
         <div className="sync">
-          <button type="button" className="btn" onClick={() => void actions.sync(false)}><Icon name="sync" /> Sync</button>
+          <button type="button" className="btn" disabled={syncing} aria-busy={syncing} onClick={() => sync(false)}>{syncing ? <Spinner /> : <Icon name="sync" />} Sync</button>
           <Popover className="btn" ariaLabel="More sync options" label={<Icon name="down" />}>
-            {(done) => <div className="menu"><button type="button" onClick={() => { void actions.sync(true); done(); }}>Read everything again</button></div>}
+            {(done) => <div className="menu"><button type="button" onClick={() => { sync(true); done(); }}>Read everything again</button></div>}
           </Popover>
         </div>
-        <button type="button" className="icon-btn help" aria-label="Keyboard shortcuts" data-tip="Keyboard shortcuts (?)" onClick={() => setHelp(true)}>?</button>
-        {web?.bar(ask)}
+        {menu}
       </header>
 
-      {web?.connected === false && !data.items.length && !settings && <p className="start">No posts yet. <a href="#/team">Connect a repo in Team settings</a> to bring yours in.</p>}
+      {web?.connected === false && !data.items.length && !settings && <p className="no-posts">No posts yet. <a href="#/team">Connect a repo in Team settings</a> to bring yours in.</p>}
 
       <main>
-        {settings && web!.page(settings, ask)}
+        {settings && web!.page(settings, ask, <Addresses data={data} api={api} />)}
         {!settings && <div className="view" hidden={isFull} ref={view} onScrollCapture={(e) => { const el = e.target as HTMLElement; if (!isFull && el.matches(SCROLLS)) scrolled.current[tab] = el.scrollTop; }}>
           {tab === 'content' && <Content {...list} state={lists.content} setState={setContent} />}
           {tab === 'issues' && <Issues {...list} state={lists.issues} setState={setIssues} />}
@@ -276,28 +324,14 @@ export function App({ api, web }: { api: Api; web?: WebParts }) {
           </div>
         </Dialog>
       )}
-      {help && (
-        <Dialog title="Keyboard shortcuts" onClose={() => setHelp(false)}>
-          <dl className="keys">
-            {[
-              ['1 to 6', 'Post priority: 1 very high, 6 low'],
-              ['Alt/Option + 1 to 6', 'Creation priority'],
-              ['0', 'Clear post priority'],
-              ['j / k or arrows', 'Move'],
-              ['x', 'Tick the row'],
-              ['Shift-click', 'Tick a range'],
-              ['Enter', 'Open the post, or open and close the blast'],
-              ['Esc', 'Close the panel, then clear the selection'],
-              ['/', 'Search'],
-              ['Cmd/Ctrl + S', 'Save the text'],
-              ['?', 'This help'],
-            ].map(([k, what]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{what}</dd></div>)}
-          </dl>
-          <p className="muted">Keys act on the ticked rows, or else on the row in focus or the open post.</p>
-          <p className="muted">Search: all words must match, "quotes" for a phrase, -word to leave out.</p>
-          <div className="dialog-actions"><button type="button" className="btn" autoFocus onClick={() => setHelp(false)}>Close</button></div>
+      {shortcuts}
+      {addresses && (
+        <Dialog title="Post addresses" className="addresses" onClose={() => setAddresses(false)}>
+          <Addresses data={data} api={api} />
+          <div className="dialog-actions"><button type="button" className="btn" onClick={() => setAddresses(false)}>Close</button></div>
         </Dialog>
       )}
     </div>
+    </PostingContext.Provider>
   );
 }

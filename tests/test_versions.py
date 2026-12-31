@@ -81,7 +81,6 @@ def test_splitting_keeps_every_decision(gh):
     assert set(d["items"]) == {*moved.values(), B} and d["blasts"][0]["items"] == ["posts/a/x.md", "posts/a/bluesky.md", "posts/a/medium.md"]
 
 
-@pytest.mark.important
 def test_another_computer_split_the_files(gh):
     """The posts come with a pull: the IDs in planning.json say which is which, also for a text that was changed too."""
     write("posts/a/social-posts.md", "# Posts\n\n## X\n\nShort.\n\n## Bluesky\n\nAlso short.\n")
@@ -181,7 +180,6 @@ def test_deleting_takes_only_that_text_out_and_keeps_a_copy(gh):
     assert "A post about feature A." in copies and "Text B is long" in copies and "Short text for both." in copies
 
 
-@pytest.mark.important
 @pytest.mark.parametrize("subject", ["", "My own"])
 def test_an_article_without_a_subject_can_be_saved(gh, subject):
     """What went wrong: a new text for Medium couldn't be saved, and nothing said that the subject was missing."""
