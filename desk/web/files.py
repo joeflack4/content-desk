@@ -151,6 +151,7 @@ class TableFiles:
         row = {"path": path, "text": text, "base_sha": base, "edited_at": time.time_ns()}
         q = insert(StoreEdit).values(row)
         s.execute(q.on_conflict_do_update(index_elements=["path"], set_={k: q.excluded[k] for k in ("text", "base_sha", "edited_at")}))
+        s.info["queued"] = True                 # something waits to be sent: see Team.session
         seen.edits[path] = StoreEdit(**row)
         seen.names.clear()
 
@@ -248,7 +249,7 @@ class TableFiles:
                 self.pull()
                 continue
             except GithubError as e:
-                raise Later(str(e)) from None
+                raise Later(str(e)) from e          # team.send looks at what it was
             with self.at() as (s, seen):
                 ours, have = db.get(s, "head") == base, self.shas(s, going)
                 for p, (text, _, at) in going.items():

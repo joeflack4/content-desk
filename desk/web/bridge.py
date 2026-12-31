@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from functools import partial
 
 import httpx
 from fastapi import APIRouter, FastAPI
@@ -10,7 +11,7 @@ from sqlalchemy import Engine
 
 from .. import routes as content
 from .. import space
-from . import github_app, schema, team
+from . import github_app, schema, tasks, team
 from .config import Config
 from .files import MOST_TEXT
 from .github_api import GithubApi
@@ -43,7 +44,8 @@ def provider(cfg: Config, connection: dict | None) -> GithubApi | None:
 
 
 def open_team(engine: Engine, cfg: Config, team_id: int, connection: dict | None, who: tuple[int | None, str] = (None, "")) -> team.Team:
-    return team.open_space(engine, team_id, provider(cfg, connection), who)
+    later = partial(tasks.enqueue, cfg) if cfg.background else None
+    return team.open_space(engine, team_id, provider(cfg, connection), who, later)
 
 
 def team_space(engine: Engine, cfg: Config, team_id: int, connection: dict | None, who: tuple[int | None, str]):
@@ -77,7 +79,7 @@ def opened():
 
 @router.post("/flush")
 def flush():
-    """The page calls this some seconds after a change: a server that sleeps can't do it by itself."""
+    """The page calls this some seconds after a change: a server that sleeps can't do it by itself. See also internal.py."""
     return team.flush(space.current())
 
 

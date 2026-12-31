@@ -19,7 +19,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import delete
 
-from ..github import GithubError
+from ..github import GithubError, Refused
 from ..space import Problem
 from . import log
 from .common import account_id, db, limit
@@ -72,7 +72,8 @@ def token(app: dict, installation: int, repo: str) -> str:
         return kept[0]
     r = ask("POST", f"{API}/app/installations/{int(installation)}/access_tokens", app_token(app), json={"repositories": [repo.partition("/")[2]], "permissions": PERMISSIONS})
     if r.status_code != 201:
-        raise GithubError("GitHub no longer accepts this connection. Connect the repo again")
+        kind = Refused if r.status_code in (401, 403, 404, 422) else GithubError
+        raise kind("GitHub no longer accepts this connection. Connect the repo again")
     with _lock:
         _tokens[installation, repo] = r.json()["token"], time.time() + 3600
     return r.json()["token"]

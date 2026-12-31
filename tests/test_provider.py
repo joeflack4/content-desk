@@ -356,3 +356,20 @@ def test_no_answer(here, hub):
     p = GithubApi("sam/content", lambda: "secret", client=httpx.Client(transport=httpx.MockTransport(slow)))
     with pytest.raises(GithubError, match="too long"):
         p.head()
+
+
+def test_a_label_change_that_waits_is_told_once_it_is_saved(here, hub):
+    hub.issues[1] = {"id": "I1", "number": 1, "title": "Idea", "body": "", "state": "OPEN", "url": "https://github.com/x/1", "createdAt": "2026-12-01T00:00:00Z", "updatedAt": "2026-12-01T00:00:00Z",
+                     "labels": {"nodes": []}, "projectItems": {"nodes": []}}
+    team.pull(here)
+    team.flush(here)
+    told = []
+    here.later = told.append
+    with space.use(here), db.session() as s:
+        A.set_priority(s, "issues", [1], "creation", 2)
+        assert told == []                                             # not before it's saved
+    assert told == [here.id]
+    with pytest.raises(RuntimeError), space.use(here), db.session() as s:
+        A.set_priority(s, "issues", [1], "creation", 3)
+        raise RuntimeError
+    assert told == [here.id]

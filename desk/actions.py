@@ -148,8 +148,10 @@ def queue_one(s: Session, issue: Issue, which: str, level: int | None, row: Labe
     elif row:
         if row.level != level:
             row.level, row.created_at = level, db.now()
+            s.info["queued"] = True     # something waits to be sent: the web's session looks at this
     else:
         s.add(LabelChange(issue_number=issue.number, which=which, level=level, created_at=db.now()))
+        s.info["queued"] = True
     s.flush()
 
 

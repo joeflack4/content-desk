@@ -19,6 +19,8 @@ class Config:
     github_app: dict | None = None  # {id, slug, client_id, client_secret, pem}: see github_app.py
     behind_proxy: bool = False      # then the sender's address is the last one in x-forwarded-for
     min_seconds: float = 1.0        # sign up and forgot password take at least this long, account or not
+    tasks_queue: str = ""           # projects/…/locations/…/queues/…, for sending in the background: see tasks.py
+    tasks_account: str = ""         # the service account that Google signs those calls with
 
     @property
     def origin(self) -> str:
@@ -36,6 +38,10 @@ class Config:
     @property
     def cookie(self) -> str:
         return "__Host-session" if self.secure else "session"
+
+    @property
+    def background(self) -> bool:
+        return bool(self.tasks_queue and self.tasks_account)
 
     @property
     def email_works(self) -> bool:
@@ -64,4 +70,5 @@ def from_env() -> Config:
     return Config(database_url(e["DATABASE_URL"]), e["APP_URL"].rstrip("/"), secret,
                   e.get("RESEND_API_KEY", "").strip(), e.get("MAIL_FROM", "").strip(),
                   github_app=json.loads(e["GITHUB_APP"]) if e.get("GITHUB_APP") else None,
-                  behind_proxy=bool(e.get("K_SERVICE") or e.get("BEHIND_PROXY")))
+                  behind_proxy=bool(e.get("K_SERVICE") or e.get("BEHIND_PROXY")),
+                  tasks_queue=e.get("TASKS_QUEUE", "").strip(), tasks_account=e.get("TASKS_ACCOUNT", "").strip())

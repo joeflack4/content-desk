@@ -12,6 +12,10 @@ class GithubError(Exception):
     pass
 
 
+class Refused(GithubError):
+    """The connection no longer works. Trying again won't help: somebody has to connect again."""
+
+
 def checked(d: dict, problem: str = "") -> dict:
     """The data in an answer. Raises GithubError in plain words, also when only part of it failed."""
     errors = d.get("errors", [])
