@@ -8,11 +8,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import db, order, space
-from .models import Blast, BlastItem, Issue, Item, ItemLink, Settled
+from .models import Blast, BlastItem, Issue, Item, ItemLink, Posting, Settled
 from .text import digest
 from .space import PLAN
 
-FIELDS = ["post_priority", "post_priority_from", "status", "url", "posted_at", "audience"]
+FIELDS = ["post_priority", "post_priority_from", "status", "url", "posted_at", "audience", "scheduled_on", "scheduled_time", "notes"]
 KINDS = {"item": Item, "blast": Blast}
 
 
@@ -67,7 +67,7 @@ def take(rows: dict, wanted: dict) -> None:
 def dump(s: Session) -> str:
     items, rows = {}, list(s.scalars(select(Item).order_by(Item.key)))       # kept, so that the blasts below don't load them one by one
     for i in rows:
-        d = {f: getattr(i, f) for f in FIELDS if getattr(i, f) is not None and (f, getattr(i, f)) != ("status", "draft")}
+        d = {f: getattr(i, f) for f in FIELDS if getattr(i, f) is not None and (f, getattr(i, f)) not in (("status", "draft"), ("notes", ""))}
         if d or not i.missing:
             items[i.key] = {"id": i.number, **d}
     issues = {str(n): p for n, p in s.execute(select(Issue.number, Issue.post_priority).where(Issue.post_priority.is_not(None)).order_by(Issue.number))}
@@ -76,6 +76,7 @@ def dump(s: Session) -> str:
     key = {i.id: i.key for i in rows}
     links = sorted([key[l.from_id], l.kind, key[l.to_id]] for l in s.scalars(select(ItemLink)))
     settled = [[x.kind, x.key, *([x.issue] if x.issue else [])] for x in s.scalars(select(Settled).order_by(Settled.kind, Settled.key))]     # with an issue: linked, without: hidden
+    where = {p.platform: {k: v for k in ("url", "username") if (v := getattr(p, k))} for p in s.scalars(select(Posting).order_by(Posting.platform))}
     line = lambda v: json.dumps(v, ensure_ascii=False)
     block = lambda rows, a, b: a + ("\n" + ",\n".join("  " + r for r in rows) + "\n " if rows else "") + b
     return ("{\n \"about\": \"Decisions made in Content Desk. Post priority: 1 very high to 6 low. The app writes this file.\",\n"
@@ -85,6 +86,7 @@ def dump(s: Session) -> str:
             f' "manual_order": {block([line(x) for x in in_order], "[", "]")},\n'
             f' "blasts": {block([line(b) for b in blasts], "[", "]")},\n'
             f' "links": {block([line(x) for x in links], "[", "]")},\n'
+            f' "posting": {line(where)},\n'
             f' "unlinked": {block([line(x) for x in settled], "[", "]")}\n}}\n')
 
 
@@ -114,7 +116,7 @@ def load(s: Session) -> bool:
         v = d["items"].get(key, {})
         for f in FIELDS:
             setattr(i, f, v.get(f))
-        i.status = i.status or "draft"
+        i.status, i.notes = i.status or "draft", i.notes or ""
     take(known, {k: v["id"] for k, v in d["items"].items() if v.get("id")})
     for n in s.scalars(select(Issue)):
         n.post_priority = d["ideas"].get(str(n.number))
@@ -143,6 +145,12 @@ def load(s: Session) -> bool:
     s.flush()
     for a, kind, b in d["links"]:
         s.add(ItemLink(from_id=known[a].id, to_id=known[b].id, kind=kind))
+    if "posting" in d:
+        for x in s.scalars(select(Posting)):
+            s.delete(x)
+        s.flush()
+        for platform, v in d["posting"].items():
+            s.add(Posting(platform=platform, url=v.get("url"), username=v.get("username")))
     if "unlinked" in d:
         for x in s.scalars(select(Settled)):
             s.delete(x)

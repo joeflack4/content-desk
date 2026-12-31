@@ -1,7 +1,7 @@
 // The server only works while it answers, so the page asks it to send what waits, a little after the last change.
 import { call } from '../api';
 
-export interface Flushed { committed: boolean; labels: number; error: string | null }
+export interface Flushed { committed: boolean; labels: number; error: string | null; waiting?: boolean /* worth trying again */ }
 const WAIT = 5000;
 
 /** For one team, one call at a time. A team without a repo is never asked. */

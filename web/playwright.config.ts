@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { defineConfig } from '@playwright/test';
 
-const port = 8790;
+const port = Number(process.env.E2E_PORT ?? 8790);
 export default defineConfig({
   testDir: 'e2e',
   workers: 1,                       // the tests share one server

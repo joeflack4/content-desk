@@ -38,7 +38,6 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [together, setTogether] = useState(false);
   const [writing, setWriting] = useState<Platform | null>(null);  // a platform that has no text yet
   const drafts = useRef<Partial<Record<Platform, Draft>>>({});
   const [, redraw] = useState(0);
@@ -51,7 +50,7 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
   hash.current = saved?.hash ?? '';
 
   const adopt = useCallback((t: ItemText) => {
-    setSaved(t); setSubject(t.subject); setBody(t.body); setConflict(null); setTogether(false);
+    setSaved(t); setSubject(t.subject); setBody(t.body); setConflict(null);
   }, []);
   // Read again when the file changes, but never over unsaved text. The time alone isn't enough: it's in whole seconds.
   useEffect(() => {
@@ -71,9 +70,9 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
     setSaving(true);
     try {
       const hash = overwrite ? (await api.getText(item.id)).hash : saved.hash;
-      const r = await mutate(() => api.saveText(item.id, { subject, body, hash, together }), undefined, true);
+      const r = await mutate(() => api.saveText(item.id, { subject, body, hash }), undefined, true);
       // Take the text as saved, but keep anything typed while it was on its way.
-      setSaved(r.text); setConflict(null); setTogether(false);
+      setSaved(r.text); setConflict(null);
       setSubject((now) => (now === subject ? r.text.subject : now));
       setBody((now) => (now === body ? r.text.body : now));
       dirtyRef.current = false;
@@ -144,7 +143,6 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
   const plain = PLAIN.includes(item.platform);
   const html = useMemo(() => (plain || mode === 'edit' ? '' : toPreview(body, item.path.split('/').slice(0, -1).join('/'))), [plain, mode, body, item.path]);
   const written = item.group === 'written';
-  const others = (saved?.shared_with ?? []).map((id) => PLATFORM_NAMES[data.items.find((i) => i.id === id)?.platform ?? 'none']).join(' and ');
 
   const jumpTo = (gap: string) => {
     if (mode === 'preview') setMode('edit');
@@ -184,7 +182,7 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
   return (
     <div className="item">
       <div className="item-main">
-        <Title item={item} actions={actions} also={others} subject={!!saved?.has_subject} />
+        <Title item={item} actions={actions} subject={!!saved?.has_subject} />
         <p className="path">{item.path}{item.section ? ` › ${item.section}` : ''}</p>
         <div className="strip">
           <label>Post priority<PriorityPicker wide label="Post priority" value={item.post_priority} onPick={(level) => actions.priority({ target: 'items', ids: [item.id], which: 'post', level })} /></label>
@@ -226,12 +224,6 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
             <p>{conflict} Your text is still here.</p>
             <button type="button" className="btn" onClick={() => { if (confirm('Replace your text with the version on disk?')) api.getText(item.id).then(adopt, (e: Error) => setError(e.message)); }}>Load the version on disk</button>
             <button type="button" className="btn ghost" onClick={() => void save(true)}>Save mine over it</button>
-          </div>
-        )}
-        {saved && saved.shared_with.length > 0 && (
-          <div className="banner line start">
-            <span>{others} {saved.shared_with.length === 1 ? 'has' : 'have'} this same text. Saving changes {together ? 'all of them' : `only ${PLATFORM_NAMES[item.platform]}`}.</span>
-            <label className="inline"><input type="checkbox" checked={together} onChange={(e) => setTogether(e.target.checked)} /> Change {others} too</label>
           </div>
         )}
         {item.gaps.length > 0 && (
@@ -351,7 +343,7 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
       </div>
       {removing && (
         <Dialog title={`Delete the ${PLATFORM_NAMES[item.platform]} text?`} onClose={() => setRemoving(false)}>
-          <p>{saved?.shared_with.length ? `${others} ${saved.shared_with.length === 1 ? 'keeps' : 'keep'} the text.` : <>It's taken out of <span className="path">{item.path}</span>. A copy goes to <span className="path">~/.local/share/content-desk/trash</span>.</>}</p>
+          <p>It's taken out of <span className="path">{item.path}</span>. A copy goes to <span className="path">~/.local/share/content-desk/trash</span>.</p>
           <div className="dialog-actions">
             <button type="button" className="btn ghost" onClick={() => setRemoving(false)}>Cancel</button>
             <button type="button" className="btn danger" onClick={async () => { setRemoving(false); guard.current = null; if (await actions.deleteItem(item.id)) close(); }}>Delete</button>
@@ -363,7 +355,7 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
 }
 
 /** Click it to give the post a title of your own. Without one, it comes from the text. */
-function Title({ item, actions, also, subject }: { item: Item; actions: Store['actions']; also: string; subject: boolean }) {
+function Title({ item, actions, subject }: { item: Item; actions: Store['actions']; subject: boolean }) {
   const [typed, setTyped] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const save = async (title: string) => {
@@ -384,7 +376,7 @@ function Title({ item, actions, also, subject }: { item: Item; actions: Store['a
         <button type="submit" className="btn primary" disabled={saving}>Save title</button>
         <button type="button" className="btn ghost" onClick={() => setTyped(null)}>Cancel</button>
         {item.title_set && <button type="button" className="btn ghost" disabled={saving} onClick={() => void save('')}>Use the automatic title</button>}
-        <span className="muted">{subject ? 'Only for this app. The subject below is what gets posted.' : "Only for this app. It isn't posted."}{also && ` ${also} ${also.includes(' and ') ? 'share' : 'shares'} this text, and the title.`}</span>
+        <span className="muted">{subject ? 'Only for this app. The subject below is what gets posted.' : "Only for this app. It isn't posted."}</span>
       </div>
     </form>
   );

@@ -45,6 +45,7 @@ class Files(Protocol):
     def dates(self, only: list[str] | None = None) -> dict[str, str]: ...     # when each was last committed, if known
     def changed(self, only: list[str] | None = None) -> set[str]: ...  # not committed yet
     def uncommitted(self, folders: list[str]) -> list[dict]: ...
+    def waiting(self) -> list[dict]: ...                               # what goes to GitHub by itself, but isn't there yet: [{path, conflict}]
     def pushes(self) -> bool: ...                                      # a commit also goes somewhere else
     def commit(self, paths: list[str], message: str) -> bool: ...      # these and no others. True: pushed too
     def save_decisions(self) -> bool: ...                              # the same for planning.json. True: something was pushed
@@ -68,6 +69,11 @@ class Space:
     @property
     def name(self) -> str:
         return self.settings.name or "the author"
+
+    @property
+    def who(self) -> tuple[int | None, str]:
+        """Whoever is working now: their account, if there is one, and their name."""
+        return None, self.settings.name or "You"
 
     def read_settings(self, kind: type[S]) -> S:
         """As they are in the file now."""

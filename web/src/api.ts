@@ -1,5 +1,5 @@
 import type { PriorityChange } from './logic/optimistic';
-import type { Audience, ChatMessage, ChatView, Data, ItemText, LinkKind, Platform, Prompt, SettledKind, Status, Uncommitted, Undo } from './types';
+import type { Audience, Comment, ChatMessage, ChatView, Data, ItemText, LinkKind, Platform, Prompt, SettledKind, Status, Uncommitted, Undo } from './types';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -14,12 +14,18 @@ export interface Api {
   getText(id: number): Promise<ItemText>;
   postPrompt(id: number): Promise<Prompt>;
   blastPrompt(id: number): Promise<Prompt>;
-  saveText(id: number, body: { subject: string; body: string; hash: string; together?: boolean }): WithData<{ text: ItemText }>;
+  saveText(id: number, body: { subject: string; body: string; hash: string }): WithData<{ text: ItemText }>;
   addVersion(id: number, version: { platform: Platform; subject: string; body: string }): WithData<{ id: number }>;
   deleteItem(id: number): WithData;
   priority(change: PriorityChange): WithData<{ message: string; undo: Undo }>;
   undo(undo: Undo): WithData;
-  patchItems(patch: { ids: number[]; status?: Status; url?: string; platform?: Platform; audience?: Audience }): WithData<{ undo: Undo | null }>;
+  patchItems(patch: { ids: number[]; status?: Status; url?: string; platform?: Platform; audience?: Audience; notes?: string; scheduled_on?: string | null; scheduled_time?: string | null }): WithData<{ undo: Undo | null }>;
+  getComments(id: number): Promise<{ comments: Comment[] }>;
+  addComment(id: number, text: string): WithData<{ comments: Comment[] }>;
+  changeComment(id: number, text: string): WithData<{ comments: Comment[] }>;
+  deleteComment(id: number): WithData<{ comments: Comment[] }>;
+  /** '': the usual address, or no user name. */
+  setAddress(address: { platform: Platform; url?: string; username?: string }): WithData;
   setTitle(id: number, title: string): WithData<{ message: string; undo: Undo }>;
   setItemIssues(id: number, issues: number[]): WithData;
   createBlast(blast: { name: string; description?: string; items?: number[]; audience?: Audience; project?: string }): WithData<{ id: number }>;
@@ -88,6 +94,11 @@ export function makeApi(team: number | null, changed?: () => void): Api {
     priority: (change) => POST('/api/priority', change),
     undo: (undo) => POST('/api/undo', { undo }),
     patchItems: (patch) => PATCH('/api/items', patch),
+    getComments: (id) => GET(`/api/items/${id}/comments`),
+    addComment: (id, text) => POST(`/api/items/${id}/comments`, { text }),
+    changeComment: (id, text) => PUT(`/api/comments/${id}`, { text }),
+    deleteComment: (id) => DELETE(`/api/comments/${id}`),
+    setAddress: (address) => PUT('/api/posting', address),
     setTitle: (id, title) => PUT(`/api/items/${id}/title`, { title }),
     setItemIssues: (id, issues) => PUT(`/api/items/${id}/issues`, { issues }),
     createBlast: (blast) => POST('/api/blasts', blast),

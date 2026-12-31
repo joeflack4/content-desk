@@ -42,13 +42,13 @@ def provider(cfg: Config, connection: dict | None) -> GithubApi | None:
     return GithubApi(c["repo"], lambda: github_app.token(cfg.github_app, c["installation"], c["repo"]), c.get("branch"), HTTP)
 
 
-def open_team(engine: Engine, cfg: Config, team_id: int, connection: dict | None) -> team.Team:
-    return team.open_space(engine, team_id, provider(cfg, connection))
+def open_team(engine: Engine, cfg: Config, team_id: int, connection: dict | None, who: tuple[int | None, str] = (None, "")) -> team.Team:
+    return team.open_space(engine, team_id, provider(cfg, connection), who)
 
 
-def team_space(engine: Engine, cfg: Config, team_id: int, connection: dict | None):
+def team_space(engine: Engine, cfg: Config, team_id: int, connection: dict | None, who: tuple[int | None, str]):
     """This team is the current space while a request runs. Entered on the server's event loop, and it doesn't wait for anything."""
-    return space.use(open_team(engine, cfg, team_id, connection))
+    return space.use(open_team(engine, cfg, team_id, connection, who))
 
 
 def usage(engine: Engine, cfg: Config, team_id: int, connection: dict | None) -> dict:

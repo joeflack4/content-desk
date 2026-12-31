@@ -3,15 +3,16 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
+from datetime import datetime
 from itertools import count as count_from
 from pathlib import Path
 
 from sqlalchemy import func, inspect, select
 from sqlalchemy.orm import Session
 
-from . import db, order, scan, space, unlinked
+from . import composing, db, order, scan, space, unlinked
 from . import text as T
-from .models import Blast, BlastItem, File, Issue, Item, ItemIssue, ItemLink, Label, LabelChange, SyncState
+from .models import Blast, BlastItem, Comment, File, Issue, Item, ItemIssue, ItemLink, Label, LabelChange, SyncState
 from .space import Conflict, Problem
 from .vocab import AUDIENCES, GROUP_OF, LEVEL_NAMES, LEVELS, LINK_KINDS, PLATFORM, PLATFORMS, PREFIX, STATUSES, level_from
 
@@ -88,6 +89,8 @@ def data(s: Session) -> dict:
     here.files.fetch(video.values())
     state = dict(s.execute(select(SyncState.key, SyncState.value).where(SyncState.key.in_(["github_error", "last_sync", "last_push", "backup_error"]))).all())
     _held = list(s.scalars(select(Item).where(Item.missing, Item.id.in_(select(BlastItem.item_id)))))     # so that the blasts below don't load them one by one
+    talk = dict(s.execute(select(Comment.item_id, func.count()).group_by(Comment.item_id)).all())
+    waiting = here.files.waiting()
     rows = []
     for i in items:
         numbers = [x.issue_number for x in i.issues]
@@ -98,7 +101,8 @@ def data(s: Session) -> dict:
             "post_priority": i.post_priority, "post_priority_from": i.post_priority_from, "creation_priority": main.creation_priority if main else None,
             "issues": numbers, "labels": sorted({x for k in known for x in plain(k)}), "project": next((p for k in known if (p := project(k))), None) or i.project,
             "effort": main.effort if main else None, "blasts": [b.blast_id for b in i.blasts], "links": links[i.id], "folder": i.folder, "path": i.path, "section": i.section,
-            "words": i.words, "chars": i.chars, "over_limit": i.over_limit, "no_description": i.id in video and not scan.description(video[i.id])[1], "gaps": i.gaps, "seconds": i.seconds, "url": i.url, "posted_at": i.posted_at, "updated_at": i.updated_at, "text": i.text})
+            "words": i.words, "chars": i.chars, "over_limit": i.over_limit, "no_description": i.id in video and not scan.description(video[i.id])[1], "gaps": i.gaps, "seconds": i.seconds, "url": i.url, "posted_at": i.posted_at, "updated_at": i.updated_at, "text": i.text,
+            "notes": i.notes, "scheduled_on": i.scheduled_on, "scheduled_time": i.scheduled_time, "comments": talk.get(i.id, 0)})
     out_issues = [{
         "number": n, "title": i.title, "state": i.state, "url": i.url, "body": i.body, "labels": plain(i), "creation_priority": i.creation_priority,
         "post_priority": wanted_post(n, i, holds[n]), "effort": i.effort, "project": project(i), "setup": any(x.name == "setup" for x in i.labels),
@@ -111,8 +115,8 @@ def data(s: Session) -> dict:
             **cover,
             "ideas_without_content": [x["number"] for x in out_issues if x["state"] == "open" and not x["setup"] and not x["items"]],
             "files": s.scalar(select(func.count()).select_from(File))},
-        "github": {"waiting": s.scalar(select(func.count(func.distinct(LabelChange.issue_number)))), "error": state.get("github_error") or None, **{k: state.get(k) or None for k in ("last_sync", "last_push", "backup_error")}},
-        "platforms": PLATFORMS}
+        "github": {"files": waiting, "waiting": s.scalar(select(func.count(func.distinct(LabelChange.issue_number)))), "error": state.get("github_error") or None, **{k: state.get(k) or None for k in ("last_sync", "last_push", "backup_error")}},
+        "platforms": PLATFORMS, "posting": composing.addresses(s)}
 
 
 # ---------- priorities ----------
@@ -277,15 +281,25 @@ def update_items(s: Session, ids: list[int], changes: dict) -> dict:
     url = changes.get("url")
     if url and not re.match(r"https?://", url):
         raise Problem("The address has to start with http:// or https://")
+    for k, form, what in (("scheduled_on", "%Y-%m-%d", "date"), ("scheduled_time", "%H:%M", "time")):
+        if changes.get(k):
+            try:
+                changes[k] = datetime.strptime(changes[k], form).strftime(form)
+            except ValueError:
+                raise Problem(f"That isn't a {what}") from None
+    if len(changes.get("notes") or "") > 100_000:
+        raise Problem("The notes can have up to 100,000 characters")
     u: dict = {}
     if "status" in changes:
         u = {"status": [[i.id, i.status, i.posted_at] for i in rows]}
         before = order.finished(s)
         places = {b.id: b.manual for b in s.scalars(select(Blast))}
     for i in rows:
-        for k in ("status", "url", "audience"):
+        for k in ("status", "url", "audience", "notes", "scheduled_on", "scheduled_time"):
             if k in changes:
-                setattr(i, k, changes[k] or None if k == "url" else changes[k])
+                setattr(i, k, changes[k] or None if k in ("url", "scheduled_on", "scheduled_time") else changes[k] or "" if k == "notes" else changes[k])
+        if not i.scheduled_on:
+            i.scheduled_time = None
         if "status" in changes:
             i.posted_at = (i.posted_at or db.now()) if i.status == "posted" else None
     if u:

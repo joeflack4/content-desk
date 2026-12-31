@@ -26,7 +26,7 @@ def merge(base: dict, ours: dict, theirs: dict) -> dict:
     links = lambda d: {tuple(x): x for x in d.get("links", [])}
     top = [d.get("last_id", {}) for d in (ours, theirs)]
     return {"last_id": {k: max(t.get(k, 0) for t in top) for k in ("item", "blast")}, "items": each(*(d.get("items", {}) for d in (base, ours, theirs))), "ideas": each(*(d.get("ideas", {}) for d in (base, ours, theirs))),
-            "manual_order": merge_order(*(d.get("manual_order", []) for d in (base, ours, theirs))), "blasts": list(each(slugs(base), slugs(ours), slugs(theirs)).values()), "links": list(each(links(base), links(ours), links(theirs)).values()), "unlinked": list(each(settled(base), settled(ours), settled(theirs)).values())}
+            "manual_order": merge_order(*(d.get("manual_order", []) for d in (base, ours, theirs))), "blasts": list(each(slugs(base), slugs(ours), slugs(theirs)).values()), "posting": each(*(d.get("posting", {}) for d in (base, ours, theirs))), "links": list(each(links(base), links(ours), links(theirs)).values()), "unlinked": list(each(settled(base), settled(ours), settled(theirs)).values())}
 
 
 def merge_order(base: list, ours: list, theirs: list) -> list:

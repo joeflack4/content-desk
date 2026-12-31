@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import actions as A
-from . import backup, db, github, planning, posting, push, space, sync, unlinked, versions
+from . import backup, comments, composing, db, github, planning, posting, push, space, sync, unlinked, versions
 from .models import Blast, Item
 from .story import About, commit as reread
 
@@ -76,6 +76,9 @@ class ItemChange(BaseModel):
     url: str | None = None
     platform: str | None = None
     audience: str | None = None
+    notes: str | None = None
+    scheduled_on: str | None = None     # 2027-01-31
+    scheduled_time: str | None = None   # 09:30
 
 
 class Undo(BaseModel):
@@ -140,6 +143,16 @@ class Link(BaseModel):
 
 class Paths(BaseModel):
     paths: list[str]
+
+
+class Words(BaseModel):
+    text: str
+
+
+class Address(BaseModel):
+    platform: str
+    url: str | None = None
+    username: str | None = None
 
 
 class Sync(BaseModel):
@@ -221,6 +234,40 @@ def put_title(id_: int, b: Title):
 @router.put("/api/items/{id_}/issues")
 def put_issues(id_: int, b: Issues):
     return change(lambda s: A.link_issues(s, one(s, Item, id_), b.issues))
+
+
+def talked(work) -> dict:
+    """Comments aren't in planning.json, so nothing else has to be written."""
+    with db.session() as s:
+        item = work(s)
+        s.flush()
+        return {"data": A.data(s), "comments": comments.shown(s, item)}
+
+
+@router.get("/api/items/{id_}/comments")
+def get_comments(id_: int):
+    with db.session() as s:
+        return {"comments": comments.shown(s, one(s, Item, id_).id)}
+
+
+@router.post("/api/items/{id_}/comments")
+def post_comment(id_: int, b: Words):
+    return talked(lambda s: comments.add(s, one(s, Item, id_), b.text))
+
+
+@router.put("/api/comments/{id_}")
+def put_comment(id_: int, b: Words):
+    return talked(lambda s: comments.change(s, id_, b.text))
+
+
+@router.delete("/api/comments/{id_}")
+def delete_comment(id_: int):
+    return talked(lambda s: comments.delete(s, id_))
+
+
+@router.put("/api/posting")
+def put_address(b: Address):
+    return change(lambda s: composing.set_address(s, b.platform, b.model_dump(exclude_unset=True, exclude={"platform"})))
 
 
 @router.post("/api/blasts")

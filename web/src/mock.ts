@@ -2,7 +2,7 @@
 import { ApiError, type Api } from './api';
 import { countChars, countWords } from './logic/count';
 import { applyMove, applyPriority, type PriorityChange } from './logic/optimistic';
-import type { Blast, ChatChange, ChatMessage, ChatView, Data, Group, Issue, Item, ItemText, Kind, Label, Level, Platform, Status, Uncommitted } from './types';
+import type { Comment, Blast, ChatChange, ChatMessage, ChatView, Data, Group, Issue, Item, ItemText, Kind, Label, Level, Platform, Status, Uncommitted } from './types';
 
 const PROJECTS = ['garden-app', 'trail-maps', 'recipe-box', 'weather-lamp', 'chess-coach', 'bike-log', null];
 const TOPICS = ['offline maps', 'search that forgives typos', 'faster start-up', 'dark mode', 'sharing a recipe', 'planning a bike tour', 'the new icons',
@@ -79,13 +79,14 @@ export function makeData(): Data {
       issues: linked.map((i) => i.number), labels: [...new Set(linked.flatMap((i) => i.labels))],
       project, effort: issue?.effort ?? null, blasts: [], links: [],
       folder: `posts/${slug}`,
-      path: group === 'written' ? `posts/${slug}/${kind === 'article' ? 'article' : 'social-posts'}.md` : `posts/${slug}/video/${slug}.mp4`,
-      section: kind === 'article' || group !== 'written' ? null : platform,
+      path: group === 'written' ? `posts/${slug}/${platform}.md` : `posts/${slug}/video/${slug}.mp4`,
+      section: null,
       words: countWords(text), chars, over_limit: ASK[platform] !== null && kind !== 'thread' && chars > ASK[platform]!, no_description: false,
       gaps: gap ? (kind === 'article' ? ['[article link]', '[screenshot]'] : ['[article link]']) : [],
       seconds: group === 'written' ? null : 20 + int(group === 'clip' ? 60 : 500),
       url: status === 'posted' || status === 'unlisted' ? 'https://example.com/posted' : null,
       posted_at: status === 'posted' ? date() : null, updated_at: date(), text,
+      notes: '', scheduled_on: null, scheduled_time: null, comments: 0,
     });
     linked.forEach((i) => i.items.push(id));
   }
@@ -120,7 +121,14 @@ export function makeData(): Data {
       ideas_without_content: issues.filter((i) => i.state === 'open' && !i.setup && !i.items.length).map((i) => i.number),
       files: 1240,
     },
-    github: { waiting: 0, error: null, last_sync: new Date(Date.UTC(2026, 11, 27, 9, 30)).toISOString(), last_push: null, backup_error: null },
+    posting: {
+      medium: { url: 'https://medium.com/new-story', usual: 'https://medium.com/new-story', username: null },
+      linkedin: { url: 'https://www.linkedin.com/feed/?shareActive=true', usual: 'https://www.linkedin.com/feed/?shareActive=true', username: null },
+      x: { url: 'https://x.com/intent/post?text={text}', usual: 'https://x.com/intent/post?text={text}', username: null },
+      bluesky: { url: 'https://bsky.app/intent/compose?text={text}', usual: 'https://bsky.app/intent/compose?text={text}', username: null },
+      youtube: { url: 'https://www.youtube.com/upload', usual: 'https://www.youtube.com/upload', username: null },
+    },
+    github: { files: [], waiting: 0, error: null, last_sync: new Date(Date.UTC(2026, 11, 27, 9, 30)).toISOString(), last_push: null, backup_error: null },
     platforms: (['medium', 'linkedin', 'x', 'bluesky', 'youtube', 'none'] as Platform[]).map((id) => ({
       id, name: id === 'x' ? 'X' : id === 'linkedin' ? 'LinkedIn' : cap(id), has_subject: id === 'medium' || id === 'youtube', limit: ASK[id],
     })),
@@ -158,9 +166,13 @@ export function createMockApi(): Api {
       id, has_subject: item.platform === 'medium' || item.platform === 'youtube', subject: t.subject, body: t.body,
       notes: item.group === 'written' ? '*Ready to read, not posted. Needs a yes on the final text.*' : '',
       script: item.group === 'video' ? 'Narrator: This is the app.\nNarrator: Here is what changed.' : null,
-      hash: `v${t.version}`, shared_with: id % 17 === 0 ? [id - 1] : [], previews: [], media: [],
+      hash: `v${t.version}`, previews: [], media: [],
     };
   };
+  const talk = new Map<number, Comment[]>();
+  let said = 0;
+  const about = (id: number) => [...talk].find(([, all]) => all.some((c) => c.id === id))!;
+  const say = (id: number, comments: Comment[]) => { talk.set(id, comments); setItems([id], () => ({ comments: comments.length })); return reply({ comments: clone(comments) }); };
   const setItems = (ids: number[], change: (i: Item) => Partial<Item>) => {
     data = { ...data, items: data.items.map((i) => (ids.includes(i.id) ? { ...i, ...change(i) } : i)) };
   };
@@ -283,7 +295,7 @@ export function createMockApi(): Api {
       const next = Math.max(...data.items.map((i) => i.id)) + 1;
       const kind = platform === 'medium' ? 'article' as const : 'post' as const;
       data = { ...data, items: [...data.items, { ...item, id: next, number: next, key: `${item.folder}/new-${next}`, platform, kind, title: subject || body.split('\n')[0].slice(0, 80), text: body, chars: countChars(body, platform), words: countWords(body), gaps: [], status: 'draft', over_limit: false,
-        section: kind === 'article' ? null : platform, path: `${item.folder}/${kind === 'article' ? 'article' : 'social-posts'}.md`, blasts: [], links: [{ item: id, kind: 'derived_from', out: true }], updated_at: new Date().toISOString() }] };
+        section: null, path: `${item.folder}/${platform}.md`, blasts: [], links: [{ item: id, kind: 'derived_from', out: true }], updated_at: new Date().toISOString() }] };
       item.blasts.forEach((b) => setBlastItems(b, [...data.blasts.find((x) => x.id === b)!.items, next]));
       return reply({ id: next });
     },
@@ -310,6 +322,15 @@ export function createMockApi(): Api {
       const before = data;
       setItems(ids, () => patch as Partial<Item>);
       return reply({ undo: patch.status ? before : null });
+    },
+    getComments: async (id) => { await wait(); return { comments: clone(talk.get(id) ?? []) }; },
+    addComment: async (id, text) => say(id, [{ id: ++said, author: 'You', mine: true, text, created_at: new Date().toISOString(), edited_at: null }, ...(talk.get(id) ?? [])]),
+    changeComment: async (id, text) => { const [post, all] = about(id); return say(post, all.map((c) => (c.id === id ? { ...c, text, edited_at: new Date().toISOString() } : c))); },
+    deleteComment: async (id) => { const [post, all] = about(id); return say(post, all.filter((c) => c.id !== id)); },
+    setAddress: async ({ platform, url, username }) => {
+      const p = platform as Exclude<Platform, 'none'>, now = data.posting[p];
+      data = { ...data, posting: { ...data.posting, [p]: { ...now, url: url === undefined ? now.url : url || now.usual, username: username === undefined ? now.username : username || null } } };
+      return reply({});
     },
     setTitle: async (id, title) => {
       const undo = data;
@@ -348,7 +369,7 @@ export function createMockApi(): Api {
       const ids = platforms.map((_, k) => Math.max(...data.items.map((i) => i.id)) + 1 + k);
       const kind = platforms[0] === 'medium' ? 'article' as const : 'post' as const;
       data = { ...data, items: [...data.items, ...platforms.map((platform, k) => ({ ...like, id: ids[k], number: ids[k], key: `${blast.folder}/new-${ids[k]}`, platform, kind, group: 'written' as const, title: title || subject || body.split('\n')[0].slice(0, 80), title_set: !!title, text: body, chars: countChars(body, platform), words: countWords(body), seconds: null, url: null, posted_at: null, gaps: [], status: 'draft' as const, over_limit: false,
-        folder: blast.folder!, section: kind === 'article' ? null : platform, path: `${blast.folder}/${kind === 'article' ? 'blog-post' : 'social-posts'}.md`, blasts: [], links: [], updated_at: new Date().toISOString() }))] };
+        folder: blast.folder!, section: null, path: `${blast.folder}/${platform}.md`, blasts: [], links: [], updated_at: new Date().toISOString() }))] };
       setBlastItems(id, [...data.blasts.find((b) => b.id === id)!.items, ...ids]);
       return reply({ ids });
     },

@@ -166,7 +166,7 @@ test('pictures and videos are plain links, and nothing is loaded', async ({ page
 });
 
 test('with email: sign up, verify by the link in the mail, sign in, and reset the password', async ({ page }) => {
-  const app = 'http://127.0.0.1:8792';
+  const app = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 8791) + 1}`;
   const link = async (kind: string) => {
     const sent = await (await page.request.get(`${app}/test/outbox`)).json() as { to: string[]; from: string; text: string }[];
     const mail = sent.filter((m) => m.to[0] === 'ada2@example.com' && m.text.includes(`#/${kind}/`)).at(-1)!;
