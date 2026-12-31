@@ -3,14 +3,16 @@ import { ApiError, type Api } from '../api';
 import { onDisk } from '../logic/chat';
 import { fileName, onWeb } from '../scope';
 import { counts, splitThread } from '../logic/count';
-import { AUDIENCE_NAMES, AUDIENCES, cap, isDone, LEVEL_NAMES, PLATFORM_NAMES, STATUSES, WRITTEN } from '../logic/fields';
+import { AUDIENCE_NAMES, AUDIENCES, cap, isDone, PLATFORM_NAMES, STATUSES, WRITTEN } from '../logic/fields';
 import { toHtml, toPreview } from '../markdown';
 import type { Store } from '../store';
 import type { Audience, Data, Item, ItemText, Label, LinkKind, Platform, Status } from '../types';
+import { Comments } from './Comments';
 import { issueOptions } from './Content';
+import { Notes } from './Notes';
 import { PostAll, PostTo } from './Post';
 import { NewVersion, Versions, type Draft } from './Versions';
-import { Dialog, fmtSeconds, Icon, LabelChip, Popover, PriorityPicker, SearchList } from './ui';
+import { Dialog, fmtSeconds, Icon, LabelChip, Popover, PriorityPicker, SearchList, Spinner } from './ui';
 
 export interface Guard { dirty: boolean; save: () => Promise<boolean> }
 
@@ -27,9 +29,11 @@ interface Props { item: Item; data: Data; labels: Map<string, Label>; api: Api; 
   /** The column with links and facts. The chat takes its place. */
   about: boolean;
   /** Says when there's text that isn't saved. */
-  onUnsaved: (unsaved: boolean) => void }
+  onUnsaved: (unsaved: boolean) => void;
+  /** Says when the open tab is a text that doesn't exist yet. */
+  onWriting: (writing: boolean) => void }
 
-export function ItemPanelBody({ item, data, labels, api, store, guard, openItem, close, about, onUnsaved }: Props) {
+export function ItemPanelBody({ item, data, labels, api, store, guard, openItem, close, about, onUnsaved, onWriting }: Props) {
   const { actions, toast, mutate } = store;
   const [saved, setSaved] = useState<ItemText | null>(null);
   const [subject, setSubject] = useState('');
@@ -40,6 +44,7 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
   const [saving, setSaving] = useState(false);
   const [writing, setWriting] = useState<Platform | null>(null);  // a platform that has no text yet
   const drafts = useRef<Partial<Record<Platform, Draft>>>({});
+  const [tried, setTried] = useState(0);        // how often Save was asked of a new text that lacks something
   const [, redraw] = useState(0);
   const [removing, setRemoving] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -91,9 +96,16 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
     drafts.current = d ? { ...rest, [platform]: d } : rest;
     redraw((n) => n + 1);
   };
-  const typed = () => (Object.values(drafts.current) as Draft[]).filter((d) => d.body.trim() || d.subject.trim());
+  // An article's subject starts as the title of this post, which alone is nothing typed.
+  const typed = () => (Object.values(drafts.current) as Draft[]).filter((d) => d.body.trim() || (d.subject.trim() && d.subject !== item.title));
+  const write = (platform: Platform | null) => { setWriting(platform); setTried(0); };
   const create = async (d: Draft): Promise<number | null> => {
-    if (!d.body.trim() || saving) return null;
+    if (saving) return null;
+    if (!d.body.trim() || (d.platform === 'medium' && !d.subject.trim())) {
+      setWriting(d.platform);
+      setTried((n) => n + 1);
+      return null;
+    }
     setSaving(true);
     try {
       const { id } = await mutate(() => api.addVersion(item.id, d));
@@ -113,8 +125,10 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
     return true;
   };
   /** Saves everything and stays here. A text that was new has its own tab then. */
-  const saveHere = async () => { const ok = await saveAll(); if (ok) setWriting(null); return ok; };
-  const draft = writing && (drafts.current[writing] ?? { platform: writing, subject: '', body: '' });
+  const saveHere = async () => { const ok = await saveAll(); if (ok) write(null); return ok; };
+  const draft = writing && (drafts.current[writing] ?? { platform: writing, subject: writing === 'medium' ? item.title : '', body: '' });
+  const isNew = !!writing;
+  useEffect(() => { onWriting(isNew); return () => onWriting(false); }, [isNew, onWriting]);
   const createAndOpen = async () => { const id = draft && await create(draft); if (id) openItem(id); };
   const unsaved = dirty || typed().length > 0;
   guard.current = { dirty: unsaved, save: saveAll };
@@ -141,7 +155,9 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
   const limit = platform?.limit ?? null;
   const c = counts(body, item.platform, item.kind, limit);
   const plain = PLAIN.includes(item.platform);
-  const html = useMemo(() => (plain || mode === 'edit' ? '' : toPreview(body, item.path.split('/').slice(0, -1).join('/'))), [plain, mode, body, item.path]);
+  // A thread's posts are formatted one by one.
+  const html = useMemo(() => (mode === 'edit' ? [] : (item.kind === 'thread' ? splitThread(body) : [body]).map((part) => toPreview(part, item.path.split('/').slice(0, -1).join('/'), plain))),
+    [plain, mode, body, item.path, item.kind]);
   const written = item.group === 'written';
 
   const jumpTo = (gap: string) => {
@@ -167,15 +183,16 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
     }
   };
 
-  const preview = plain ? (
-    <div className="preview plain">
+  const preview = (
+    <div className="preview" tabIndex={0} role="region" aria-label="Preview">
+      {plain && <p className="muted preview-note">{PLATFORM_NAMES[item.platform]} shows plain text, so formatting marks stay visible there.</p>}
       {item.kind === 'thread'
-        ? splitThread(body).map((post, i) => (
-          <div key={i} className="thread-post">{post}<span className={`num ${limit && (c.posts?.[i] ?? 0) > limit ? 'over' : 'muted'}`}>{c.posts?.[i]}/{limit}</span></div>
+        ? html.map((post, i) => (
+          <div key={i} className="thread-post"><div className="md" dangerouslySetInnerHTML={{ __html: post }} /><span className={`num ${limit && (c.posts?.[i] ?? 0) > limit ? 'over' : 'muted'}`}>{c.posts?.[i]}/{limit}</span></div>
         ))
-        : body}
+        : <div className="md" dangerouslySetInnerHTML={{ __html: html[0] ?? '' }} />}
     </div>
-  ) : <div className="preview md" dangerouslySetInnerHTML={{ __html: html }} />;
+  );
 
   const blastOptions = data.blasts.filter((b) => !item.blasts.includes(b.id)).map((b) => ({ value: String(b.id), label: b.name }));
 
@@ -183,34 +200,10 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
     <div className="item">
       <div className="item-main">
         <Title item={item} actions={actions} subject={!!saved?.has_subject} />
-        <p className="path">{item.path}{item.section ? ` › ${item.section}` : ''}</p>
-        <div className="strip">
-          <label>Post priority<PriorityPicker wide label="Post priority" value={item.post_priority} onPick={(level) => actions.priority({ target: 'items', ids: [item.id], which: 'post', level })} /></label>
-          <label>Creation priority<PriorityPicker wide label="Creation priority" value={item.creation_priority} onPick={(level) => actions.priority({ target: 'items', ids: [item.id], which: 'creation', level })} /></label>
-          <label>Audience
-            <select value={item.audience ?? ''} onChange={(e) => void actions.patchItems({ ids: [item.id], audience: e.target.value as Audience })}>
-              {!item.audience && <option value="" disabled>Not set</option>}
-              {AUDIENCES.map((a) => <option key={a} value={a}>{AUDIENCE_NAMES[a]}</option>)}
-            </select>
-          </label>
-          <label>Status
-            <select value={item.status} onChange={(e) => void actions.patchItems({ ids: [item.id], status: e.target.value as Status })}>
-              {STATUSES.map((s) => <option key={s} value={s}>{cap(s)}</option>)}
-            </select>
-          </label>
-        </div>
-
         {written && (
-          <Versions item={item} data={data} adding={writing} openItem={(id) => { if (id === item.id) setWriting(null); else openItem(id); }} add={setWriting} />
+          <Versions item={item} data={data} adding={writing} openItem={(id) => { if (id === item.id) write(null); else openItem(id); }} add={write} />
         )}
-        <div className="line start post-line">
-          <PostTo item={item} data={data} api={api} unsaved={{ is: dirty, save }} writing={writing} />
-          <PostAll blasts={data.blasts.filter((b) => item.blasts.includes(b.id))} data={data} api={api} unsaved={{ is: unsaved, save: saveHere }} />
-          {!writing && (isDone(item)
-            ? <button type="button" className="btn" data-tip="Back to the lists, with the status Ready" onClick={() => void actions.markDone([item.id], false)}>Not Done</button>
-            : <button type="button" className="btn" data-tip="It's out. Sets the status to Posted, and takes it out of the lists" onClick={() => void actions.markDone([item.id], true)}><Icon name="check" /> Mark Done</button>)}
-        </div>
-        {draft && <NewVersion draft={draft} change={(d) => { setDraft(draft.platform, d); if (!d) setWriting(null); }} item={item} limit={data.platforms.find((p) => p.id === draft.platform)?.limit ?? null} source={{ subject, body }} saving={saving} save={() => void createAndOpen()} />}
+        {draft && <NewVersion draft={draft} change={(d) => { setDraft(draft.platform, d); if (!d) write(null); }} tried={tried} item={item} limit={data.platforms.find((p) => p.id === draft.platform)?.limit ?? null} source={{ subject, body }} saving={saving} save={() => void createAndOpen()} />}
         {!draft && <>
         {written && item.platform === 'none' && (
           <div className="banner line start">
@@ -226,16 +219,7 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
             <button type="button" className="btn ghost" onClick={() => void save(true)}>Save mine over it</button>
           </div>
         )}
-        {item.gaps.length > 0 && (
-          <div className="gaps">
-            <h2>Gaps to fill</h2>
-            <ul>{item.gaps.map((g) => (
-              <li key={g}><button type="button" onClick={() => jumpTo(g)} disabled={!body.includes(g)}>{g}</button>{!body.includes(g) && <span className="muted">filled, not saved</span>}</li>
-            ))}</ul>
-          </div>
-        )}
-
-        {!saved && !error && <p className="muted">Reading the file…</p>}
+        {!saved && !error && <div className="editor-loading"><Spinner label="Loading the text…" /></div>}
         {saved && (
           <>
             {saved.has_subject && (
@@ -278,16 +262,50 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
                   : <a key={path} href={api.fileUrl(path)} target="_blank" rel="noreferrer"><img src={api.fileUrl(path)} alt={decodeURIComponent(path).split('/').pop()} loading="lazy" /></a>))}
               </div>
             )}
-            {saved.notes && <details><summary>Notes in the file (not posted)</summary><pre>{saved.notes}</pre></details>}
-            {saved.script && <details><summary>Script</summary><pre>{saved.script}</pre></details>}
           </>
         )}
         </>}
+        <div className="line start post-line">
+          <PostTo item={item} data={data} api={api} unsaved={{ is: dirty, save }} writing={writing} />
+          <PostAll blasts={data.blasts.filter((b) => item.blasts.includes(b.id))} data={data} api={api} unsaved={{ is: unsaved, save: saveHere }} />
+          {!writing && (isDone(item)
+            ? <button type="button" className="btn" data-tip="Back to the lists, with the status Ready" onClick={() => void actions.markDone([item.id], false)}>Not Done</button>
+            : <button type="button" className="btn" data-tip="It's out. Sets the status to Posted, and takes it out of the lists" onClick={() => void actions.markDone([item.id], true)}><Icon name="check" /> Mark Done</button>)}
+        </div>
+        <div className="talk" hidden={isNew}>
+          <Comments item={item} api={api} store={store} />
+          <Notes item={item} actions={actions} />
+        </div>
       </div>
 
-      <div className="item-side" hidden={!about}>
+      <div className="item-side" hidden={!about || isNew}>
+        <div className="strip">
+          <label>Post priority<PriorityPicker wide label="Post priority" value={item.post_priority} onPick={(level) => actions.priority({ target: 'items', ids: [item.id], which: 'post', level })} /></label>
+          <label>Creation priority<PriorityPicker wide label="Creation priority" value={item.creation_priority} onPick={(level) => actions.priority({ target: 'items', ids: [item.id], which: 'creation', level })} /></label>
+          <label>Audience
+            <select value={item.audience ?? ''} onChange={(e) => void actions.patchItems({ ids: [item.id], audience: e.target.value as Audience })}>
+              {!item.audience && <option value="" disabled>Not set</option>}
+              {AUDIENCES.map((a) => <option key={a} value={a}>{AUDIENCE_NAMES[a]}</option>)}
+            </select>
+          </label>
+          <label>Status
+            <select value={item.status} onChange={(e) => void actions.patchItems({ ids: [item.id], status: e.target.value as Status })}>
+              {STATUSES.map((s) => <option key={s} value={s}>{cap(s)}</option>)}
+            </select>
+          </label>
+        </div>
+        <details className="more">
+        <summary>More{item.gaps.length > 0 && <span className="hint">{item.gaps.length} {item.gaps.length === 1 ? 'gap' : 'gaps'} to fill</span>}</summary>
+        <p className="path">{item.path}{item.section ? ` › ${item.section}` : ''}</p>
+        {item.gaps.length > 0 && (
+          <div className="gaps">
+            <h2>Gaps to fill</h2>
+            <ul>{item.gaps.map((g) => (
+              <li key={g}><button type="button" onClick={() => jumpTo(g)} disabled={!body.includes(g)}>{g}</button>{!body.includes(g) && <span className="muted">filled, not saved</span>}</li>
+            ))}</ul>
+          </div>
+        )}
         <PostedUrl key={item.url ?? ''} item={item} save={(url) => void actions.patchItems({ ids: [item.id], url })} />
-        {item.post_priority_from && <p className="muted">Post priority {item.post_priority ? LEVEL_NAMES[item.post_priority].toLowerCase() : ''} set {item.post_priority_from === 'you' ? 'by you' : item.post_priority_from === 'blast' ? 'by a blast' : 'from the issue label'}.</p>}
 
         <section>
           <h2>Issues</h2>
@@ -329,6 +347,9 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
 
         <Links item={item} data={data} openItem={openItem} actions={actions} />
 
+        {saved?.notes && <details><summary>Notes in the file (not posted)</summary><pre>{saved.notes}</pre></details>}
+        {saved?.script && <details><summary>Script</summary><pre>{saved.script}</pre></details>}
+
         {written && (
           <section>
             <h2>This text</h2>
@@ -340,6 +361,7 @@ export function ItemPanelBody({ item, data, labels, api, store, guard, openItem,
             </div>
           </section>
         )}
+        </details>
       </div>
       {removing && (
         <Dialog title={`Delete the ${PLATFORM_NAMES[item.platform]} text?`} onClose={() => setRemoving(false)}>

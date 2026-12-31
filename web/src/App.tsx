@@ -9,6 +9,7 @@ import { Issues } from './components/Issues';
 import { ItemPanelBody, type Guard } from './components/ItemPanel';
 import { newListState, type KeyTarget, type ListState } from './components/ListView';
 import { Panel } from './components/Panel';
+import { Schedule } from './components/Schedule';
 import { Dialog, fmtDate, Icon, Popover } from './components/ui';
 import { Tips } from './components/Tips';
 import { Unlinked, unlinkedCount } from './components/Unlinked';
@@ -64,6 +65,7 @@ export function App({ api, web }: { api: Api; web?: WebParts }) {
   const [lists, setLists] = useState<{ content: ListState; issues: ListState }>(() => ({ content: newListState(), issues: newListState() }));
   const [width, setWidth] = usePersisted('desk.panel', 520);
   const [unsaved, setUnsaved] = useState(false);
+  const [writingNew, setWritingNew] = useState(false);   // the open tab is a text that doesn't exist yet
   const [picked, setPicked] = useState<number | null>(null);   // the blast that the chat and the Commit button are about
   const guard = useRef<Guard | null>(null);
   const keys = useRef<KeyTarget | null>(null);
@@ -236,15 +238,16 @@ export function App({ api, web }: { api: Api; web?: WebParts }) {
           <Panel full={isFull} width={width} setWidth={setWidth} close={() => close()} toggleFull={() => go({ full: !full, chat: false })} className={chat && item ? 'chatting' : ''}
             tabs={item && <>
               <Commit item={item} data={data} blast={blast} api={api} store={store} unsaved={unsaved} />
+              {!writingNew && <Schedule key={item.id} item={item} actions={actions} />}
               {isFull
               ? <div className="segmented" role="tablist" aria-label="On the right">
                 <button type="button" role="tab" aria-selected={!chat} onClick={() => go({ chat: false })}>About</button>
                 <button type="button" role="tab" aria-selected={chat} aria-disabled={onWeb || undefined} data-tip={onWeb ? CHAT_OFF : undefined} onClick={() => { if (!onWeb) go({ chat: true }); }}>Chat</button>
               </div>
-              : <button type="button" className="btn" aria-disabled={onWeb || undefined} data-tip={onWeb ? CHAT_OFF : 'Ask Claude about this blast, or for a change. Opens the full page'} onClick={() => { if (!onWeb) go({ full: true, chat: true }); }}><Icon name="chat" /> Chat</button>}
+              : <button type="button" className="btn chat-btn" aria-label="Chat" aria-disabled={onWeb || undefined} data-tip={onWeb ? CHAT_OFF : 'Ask Claude about this blast, or for a change. Opens the full page'} onClick={() => { if (!onWeb) go({ full: true, chat: true }); }}><Icon name="chat" /> <span>Chat</span></button>}
             </>}
-            label={item ? 'Post' : 'Issue'} title={<span className="muted">{item ? item.title : `#${issue!.number}`}</span>}>
-            {item && <ItemPanelBody key={item.id} item={item} data={data} labels={labels} api={api} store={store} guard={guard} close={close} about={!chat} onUnsaved={setUnsaved}
+            label={item ? 'Post' : 'Issue'} title={<span className="muted">{!item ? `#${issue!.number}` : writingNew ? 'New' : `#${item.number}`}</span>}>
+            {item && <ItemPanelBody key={item.id} item={item} data={data} labels={labels} api={api} store={store} guard={guard} close={close} about={!chat} onUnsaved={setUnsaved} onWriting={setWritingNew}
               openItem={(n) => (tab === 'issues' ? openItemFromIssues(n) : open(n))} />}
             {item && !onWeb && <Chat item={item} data={data} api={api} store={store} blast={blast} pickBlast={setPicked} hidden={!chat} unsaved={unsaved} save={() => void guard.current?.save()} />}
             {issue && <IssuePanelBody key={issue.number} issue={issue} data={data} labels={labels} actions={actions} openItem={openItemFromIssues} />}
