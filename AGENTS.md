@@ -34,6 +34,13 @@ The local app and the web version share the rules about posts, blasts and priori
 - Change content with the `desk` commands or the API, never in the database.
 - Logs of the web version hold ids only: no addresses, names, tokens or texts.
 
+## When the data model changes
+
+[docs/posts.md](docs/posts.md) is the data model, and content repos have docs, skills and scripts that rely on it. Before a change goes live to `docs/posts.md`, a field of `planning.json`, `/api/data` or `/api/items/<id>/text`:
+
+- Tell the session that looks after the content repo what changes, so that it can change its side. If you can't reach it, tell the user.
+- If files have to move, wait until that side is ready.
+
 ## Deploying
 
 `gh workflow run deploy.yml` from `main`. Then look at the live app: a green run only means that it was deployed. Logs: `tools/logs.sh`.
