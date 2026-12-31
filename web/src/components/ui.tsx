@@ -27,6 +27,11 @@ export function Icon({ name }: { name: keyof typeof PATHS }) {
   );
 }
 
+/** Shown wherever the page waits. */
+export function Spinner({ label }: { label?: string }) {
+  return <span className="spinner-line" role="status"><span className="spinner" aria-hidden="true" />{label}</span>;
+}
+
 export const priorityText = (level: Level | null) => (level ? `${level} ${LEVEL_NAMES[level]}` : 'No priority');
 
 /** 2.3 stays 2.3. The bars and the name go by the nearest level. */

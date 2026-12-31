@@ -236,6 +236,7 @@ export function createMockApi(): Api {
       return reply({ message: `Committed and pushed ${paths.length} ${paths.length === 1 ? 'file' : 'files'}` });
     },
     discard: async (paths) => { paths.forEach((p) => open.delete(p)); return reply({}); },
+    keepMine: async () => reply({}),
     getChat: async (id, blast) => (await wait(), chatView(id, blast)),
     ask: async (id, blast, text) => {
       await wait();
