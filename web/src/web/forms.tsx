@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { Spinner } from '../components/ui';
 
 /** A form that runs `submit` once at a time, shows why it failed, and says when it worked. */
 export function Form({ submit, button, done, children, className }: { submit: () => Promise<unknown>; button: string; done?: string; children: ReactNode; className?: string }) {
@@ -25,7 +26,7 @@ export function Form({ submit, button, done, children, className }: { submit: ()
       {children}
       {error && <p className="banner error" role="alert">{error}</p>}
       {worked && done && <p className="good" role="status">{done}</p>}
-      <div><button type="submit" className="btn primary" disabled={busy}>{button}</button></div>
+      <div className="line start"><button type="submit" className="btn primary" disabled={busy}>{button}</button>{busy && <Spinner label="One moment…" />}</div>
     </form>
   );
 }

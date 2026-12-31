@@ -14,8 +14,8 @@ export const chatHtml = (markdown: string) => DOMPurify.sanitize(marked.parse(ma
 const clean = (html: string) => DOMPurify.sanitize(html, { FORBID_TAGS: ['style', 'form', 'input', 'button'], FORBID_ATTR: ['style'] });
 
 /** A post or an issue. The server's content policy keeps it from loading pictures from other sites: see api.py. */
-export const toHtml = (markdown: string) => {
-  const html = clean(marked.parse(markdown, { async: false }));
+export const toHtml = (markdown: string, breaks = false) => {
+  const html = clean(marked.parse(markdown, { async: false, breaks }));
   return onWeb() ? linked(html) : html;
 };
 
@@ -34,8 +34,8 @@ function linked(html: string) {
   return box.innerHTML;
 }
 
-/** The same, with the pictures that lie beside the text. */
-export const toPreview = (markdown: string, folder: string) => toHtml(markdown.replace(/(!\[[^\]]*\]\()([^)\s]+)/g, (_, start, path) => start + fileUrl(folder, path)));
+/** The same, with the pictures that lie beside the text. `breaks`: a single line break stays one, as in a short post. */
+export const toPreview = (markdown: string, folder: string, breaks = false) => toHtml(markdown.replace(/(!\[[^\]]*\]\()([^)\s]+)/g, (_, start, path) => start + fileUrl(folder, path)), breaks);
 
 /** Where the app serves a file. Full addresses, and paths out of the repo, stay as they are. */
 export function fileUrl(folder: string, path: string): string {

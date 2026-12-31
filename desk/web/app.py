@@ -34,13 +34,14 @@ def signed_in(engine, token: str) -> tuple[int | None, bool]:
         return row.account_id, renew
 
 
-def team_of(engine, cfg, account: int, given: str) -> tuple[int, dict | None] | None:
+def team_of(engine, cfg, account: int, given: str) -> tuple[int, dict | None, tuple[int, str]] | None:
     if not given.isdigit() or not 0 < int(given) < 2**31:
         return None
     with db(engine) as s:
         if not s.get(tables.Member, (int(given), account)):
             return None
-    return int(given), teams.connection(engine, cfg, int(given))
+        name = s.get(tables.Account, account).name
+    return int(given), teams.connection(engine, cfg, int(given)), (account, name)
 
 
 class Gate:

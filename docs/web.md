@@ -38,8 +38,12 @@ The web version is about text. It never opens a media file or passes one on: it 
 
 ### Which changes go to the provider when
 
-- Texts wait for **Commit files**, as locally.
-- `content-desk/planning.json` goes by itself, merged with what's there by `backup.merge`. A server only has a processor while it answers a request, so there's no background thread: the page asks for it (`POST /api/flush`) a little after the last change, and the next request does it if the page was closed. The same call (`team.flush`) sends waiting label changes.
+- **Every change is saved in the database first.** So nobody waits for GitHub, and nothing is lost while it can't be reached.
+- `store_edits` is the queue: the files that the provider doesn't have yet. `label_changes` is the one for labels. The page shows both (`data.github.files`, `data.github.waiting`).
+- **They go by themselves, together** (`team.flush`, `TableFiles.push`): all files in one commit, then the labels. A server only has a processor while it answers a request, so there's no background thread: the page asks for it (`POST /api/flush`) some seconds after the last change, and again while something is left. The next visit does it if the page was closed.
+- **The team isn't locked while GitHub answers.** What changes meanwhile waits for the next round.
+- **A file that was changed in both places** stays behind, and the rest goes. Somebody chooses: `POST /api/files/keep` or `/api/files/discard`. `planning.json` is merged instead (`backup.merge`).
+- Locally it's different: texts wait for the **Commit files** button, because other programs work in the same folder.
 - Opening a team reads what's new, if the last time was more than five minutes ago (`team.pull(space, always=False)`).
 
 ## Database

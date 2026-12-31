@@ -4,7 +4,7 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 import type { Data, Item, ItemText } from '../src/types';
 
 const PASSWORD = 'correct horse battery';
-const menu = (page: Page) => page.getByRole('button', { name: /^Settings\. Team:/ });
+const menu = (page: Page) => page.getByRole('button', { name: 'Menu', exact: true });
 const choose = async (page: Page, what: string) => { await menu(page).click(); await page.locator('.popover').getByRole('button', { name: what, exact: true }).click(); };
 
 async function signIn(page: Page, email: string) {
@@ -38,15 +38,17 @@ const watch = (page: Page, path: string) => {
 const item: Item = {
   id: 1, number: 1, audience: null, key: 'posts/garden/article.md', title: 'Watering reminders', title_set: false, group: 'written', kind: 'article', platform: 'medium', status: 'ready',
   post_priority: 2, post_priority_from: 'you', creation_priority: null, issues: [], labels: [], project: 'garden', effort: null, blasts: [], links: [], folder: 'posts/garden', path: 'posts/garden/article.md',
-  section: null, words: 3, chars: 20, over_limit: false, no_description: false, gaps: [], seconds: null, url: null, posted_at: null, updated_at: '2026-01-01T00:00:00Z', text: 'Water your plants.',
+  section: null, words: 3, chars: 20, notes: '', scheduled_on: null, scheduled_time: null, comments: 0, over_limit: false, no_description: false, gaps: [], seconds: null, url: null, posted_at: null, updated_at: '2026-01-01T00:00:00Z', text: 'Water your plants.',
 };
 const data: Data = {
   items: [item], issues: [], labels: [], blasts: [], platforms: [{ id: 'medium', name: 'Medium', has_subject: false, limit: null }],
+  posting: Object.fromEntries(['medium', 'linkedin', 'x', 'bluesky', 'youtube'].map((p) => [p, { url: 'https://example.com/new', usual: 'https://example.com/new', username: null }])) as Data['posting'],
   coverage: { settled: [], unlinked_items: [], unclaimed_files: [], unknown_issues: [], ideas_without_content: [], files: 1 },
-  github: { waiting: 0, error: null, last_sync: null, last_push: null, backup_error: null },
+  github: { files: [], waiting: 0, error: null, last_sync: null, last_push: null, backup_error: null },
 };
-const text: ItemText = { id: 1, has_subject: false, subject: '', body: 'Water your plants.', notes: '', script: null, hash: 'h', shared_with: [], previews: [], media: [] };
+const text: ItemText = { id: 1, has_subject: false, subject: '', body: 'Water your plants.', notes: '', script: null, hash: 'h', previews: [], media: [] };
 async function withPost(page: Page) {
+  await page.route('**/api/items/1/comments', (r) => r.fulfill({ json: { comments: [] } }));
   await page.route('**/api/data', (r) => r.fulfill({ json: data }));
   await page.route('**/api/items/1/text', (r) => r.fulfill({ json: text }));
 }
@@ -72,7 +74,7 @@ test('connect a repo: to GitHub and back, pick one, and the code leaves the addr
   await expect(page.getByRole('radio')).toHaveCount(1);
   await page.getByRole('radio', { name: 'sam/garden' }).check();
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Reading the repo');
+  await expect(page.getByText('Reading the repo. This can take a minute.')).toBeVisible();
   const loads = watch(page, '/api/data');
   finish();
   await expect(page).toHaveURL(/#\/blasts$/);
@@ -152,29 +154,6 @@ test('a team without a repo is never flushed', async ({ page }) => {
   await page.locator('.post-line').getByRole('button', { name: 'Mark Done' }).click();
   await page.waitForTimeout(6000);
   expect(flushes.length).toBe(0);
-});
-
-test('a commit refused because GitHub changed too: take theirs, after asking', async ({ page }) => {
-  await withPost(page);
-  const path = 'posts/garden/article.md';
-  const sent: unknown[] = [];
-  await page.route('**/api/items/1/uncommitted*', (r) => r.fulfill({ json: { files: [{ path, kind: 'changed', text: true }, { path: 'posts/garden/notes.md', kind: 'new', text: true }], pushes: true } }));
-  await page.route('**/api/items/1/commit*', (r) => r.fulfill({ status: 409, json: { detail: `${path} was also changed on GitHub. Bring the two together first` } }));
-  await page.route('**/api/files/discard', (r) => { sent.push(r.request().postDataJSON()); return r.fulfill({ json: { data } }); });
-  await signIn(page, 'sam@example.com');
-  await page.goto('/#/content/1');
-  await page.getByRole('button', { name: 'Commit 2 files' }).click();
-  await page.getByRole('button', { name: 'Commit and push' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('was also changed on GitHub');
-  await expect(dialog.getByRole('checkbox', { name: path })).toBeChecked();
-  await expect(dialog.getByRole('checkbox', { name: 'posts/garden/notes.md' })).not.toBeChecked();
-  await dialog.getByRole('button', { name: 'Take the version from GitHub' }).click();
-  await expect(dialog).toContainText('Your changes to these files go to the trash.');
-  expect(sent).toEqual([]);
-  await dialog.getByRole('button', { name: 'Discard my changes' }).click();
-  await expect(page.getByText('Took the version from GitHub')).toBeVisible();
-  expect(sent).toEqual([{ paths: [path] }]);
 });
 
 test('a new team starts with a way in, and can write a post without a repo', async ({ page }) => {

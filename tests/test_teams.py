@@ -140,7 +140,8 @@ def columns(pg, id_):
 def test_an_older_schema_is_brought_up_to_date(pg, new_team):
     old, new = new_team(), new_team()
     with pg.begin() as con:
-        con.execute(text(f"ALTER TABLE {schema.name(old)}.items DROP COLUMN title_set"))
+        con.execute(text(f"ALTER TABLE {schema.name(old)}.items DROP COLUMN title_set, DROP COLUMN notes, DROP COLUMN scheduled_on, DROP COLUMN scheduled_time"))
+        con.execute(text(f"DROP TABLE {schema.name(old)}.comments, {schema.name(old)}.posting"))
         con.execute(text(f"UPDATE {schema.name(old)}.alembic_version SET version_num = '0006'"))
     assert schema.migrate(pg) == [old] and schema.migrate(pg) == []
     assert columns(pg, old) == columns(pg, new)

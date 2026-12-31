@@ -114,6 +114,9 @@ class DiskFiles:
                 out.append({"path": path, "kind": "deleted" if "D" in code else "new" if code[0] in "?A" else "changed", "text": Path(path).suffix.lower() in TEXT})
         return out
 
+    def waiting(self) -> list[dict]:
+        return []                # texts wait for the Commit button here, and planning.json has its own message
+
     def pushes(self) -> bool:
         return "origin" in self.git("remote").split()
 

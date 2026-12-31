@@ -80,9 +80,10 @@ def test_content_needs_the_team_of_a_member(app, signed_up, monkeypatch):
     team, opened = p.team, []
     real = bridge.team_space
 
-    def watch(engine, cfg, team_id, connection):
+    def watch(engine, cfg, team_id, connection, who):
         opened.append((team_id, connection))
-        return real(engine, cfg, team_id, connection)
+        assert who[1] == "Sam"
+        return real(engine, cfg, team_id, connection, who)
     monkeypatch.setattr(bridge, "team_space", watch)
     assert p.get("/api/data").status_code == 404 and p.get("/api/data", headers={"x-team": "1 OR 1"}).status_code == 404
     assert p.get("/api/data?team=%s" % team).status_code == 404            # the address can't say it

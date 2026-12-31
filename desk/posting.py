@@ -48,7 +48,7 @@ Still to post, each in its own browser tab:
 """
 # Without a skill, the prompt says what to do.
 BY_HAND = "Open {platform} in my browser, where I'm signed in, and put the text into a new post, unchanged. If something is missing in it, such as [article link], or it's too long, ask me first."
-BY_HAND_ALL = "Open a tab in my browser, where I'm signed in, for each post below, and put its text into a new post there, unchanged. The key says which file has the text, and under which heading. If something is missing in a text, such as [article link], or it's too long, ask me first."
+BY_HAND_ALL = "Open a tab in my browser, where I'm signed in, for each post below, and put its text into a new post there, unchanged. The key says which file has the text. If something is missing in a text, such as [article link], or it's too long, ask me first."
 
 
 def fill(template: str, **words: object) -> str:

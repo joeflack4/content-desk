@@ -12,7 +12,7 @@ from desk import actions as A
 from desk import backup, db, space
 from desk.github import GithubError
 from desk.routes import handlers, router
-from desk.web import files, github_api, team
+from desk.web import bridge, files, github_api, team
 from desk.web.github_api import GithubApi
 
 SOCIAL, ART, B, PLAN = "posts/a/social-posts.md", "posts/a/blog-post.md", "posts/b/blog-post.md", space.PLAN
@@ -53,6 +53,7 @@ def web(here):
     app = FastAPI()
     handlers(app)
     app.include_router(router)
+    app.include_router(bridge.router)
 
     async def chosen(scope, receive, send):
         with space.use(here):
@@ -93,18 +94,23 @@ def test_a_picture_is_a_link(here, hub):
     assert c.get("/api/file", params={"path": "posts/a/picture one.png"}).status_code == 404
 
 
+LINKEDIN = "posts/a/linkedin.md"
+
+
 def test_commits_only_what_was_chosen(here, hub):
+    hub.files.pop(SOCIAL)
+    hub.push({LINKEDIN: "Good.\n"})
     team.pull(here)
-    c, i = web(here), items(here)[LI]["id"]
+    c, i = web(here), items(here)[LINKEDIN]["id"]
     t = c.get(f"/api/items/{i}/text").json()
     assert c.put(f"/api/items/{i}/text", json={"body": "Better.", "hash": t["hash"]}).status_code == 200
     edit(here, "posts/a/new.md", "Not ready.\n")
     here.files.delete(ART)
     seen = c.get(f"/api/items/{i}/uncommitted").json()
-    assert seen == {"pushes": True, "files": [{"path": ART, "kind": "deleted", "text": True}, {"path": "posts/a/new.md", "kind": "new", "text": True}, {"path": SOCIAL, "kind": "changed", "text": True}]}
-    r = c.post(f"/api/items/{i}/commit", json={"paths": [SOCIAL, ART]})
+    assert seen == {"pushes": True, "files": [{"path": ART, "kind": "deleted", "text": True}, {"path": LINKEDIN, "kind": "changed", "text": True}, {"path": "posts/a/new.md", "kind": "new", "text": True}]}
+    r = c.post(f"/api/items/{i}/commit", json={"paths": [LINKEDIN, ART]})
     assert r.status_code == 200 and r.json()["message"] == "Committed and pushed 2 files"
-    assert b"Better." in hub.files[SOCIAL] and ART not in hub.files and "posts/a/new.md" not in hub.files and hub.commits[-1][2] == "posts/a: social-posts.md, blog-post.md"
+    assert b"Better." in hub.files[LINKEDIN] and ART not in hub.files and "posts/a/new.md" not in hub.files and hub.commits[-1][2] == "posts/a: linkedin.md, blog-post.md"
     assert [f["path"] for f in c.get(f"/api/items/{i}/uncommitted").json()["files"]] == ["posts/a/new.md"]
     hub.asked.clear()
     team.pull(here)
@@ -157,7 +163,7 @@ def test_the_same_change_on_both_sides_is_no_conflict(here, hub):
 @pytest.mark.important
 def test_decisions_are_merged_item_by_item(here, hub):
     team.pull(here)
-    assert team.flush(here) == {"committed": True, "labels": 0, "error": None}
+    assert team.flush(here) == {"committed": True, "labels": 0, "error": None, "waiting": False}
     d = json.loads(hub.files[PLAN])
     d["items"][ART] |= {"post_priority": 6, "post_priority_from": "you"}
     d["items"][LI] |= {"post_priority": 6, "post_priority_from": "you"}
@@ -168,7 +174,63 @@ def test_decisions_are_merged_item_by_item(here, hub):
     there = json.loads(hub.files[PLAN])["items"]
     assert [there[k]["post_priority"] for k in (LI, B, ART)] == [1, 3, 6] == [items(here)[k]["post_priority"] for k in (LI, B, ART)]
     hub.asked.clear()
-    assert team.flush(here) == {"committed": False, "labels": 0, "error": None} and hub.asked == []
+    assert team.flush(here) == {"committed": False, "labels": 0, "error": None, "waiting": False} and hub.asked == []
+
+
+@pytest.mark.important
+def test_everything_that_waits_goes_in_one_commit(here, hub):
+    team.pull(here)
+    team.flush(here)
+    n = len(hub.commits)
+    edit(here, SOCIAL, POSTS.replace("feature A", "feature AA"))
+    edit(here, "posts/a/new.md", "New.\n")
+    choose(here, B, 5)
+    assert {x["path"] for x in here.files.waiting()} == {SOCIAL, "posts/a/new.md", PLAN} and not any(x["conflict"] for x in here.files.waiting())
+    assert team.flush(here) == {"committed": True, "labels": 0, "error": None, "waiting": False}
+    assert len(hub.commits) == n + 1 and hub.commits[-1][2].startswith("Content Desk: posts/a/") and b"feature AA" in hub.files[SOCIAL] and here.files.waiting() == []
+
+
+@pytest.mark.important
+def test_a_file_changed_in_both_places_does_not_hold_up_the_rest(here, hub):
+    team.pull(here)
+    team.flush(here)
+    for choice in ("keep", "discard"):
+        edit(here, B, f"# Feature B\n\nMine, {choice}.\n")
+        edit(here, "posts/a/new.md", f"New, {choice}.\n")
+        hub.push({B: f"# Feature B\n\nTheirs, {choice}.\n"})
+        out = team.flush(here)
+        assert out["committed"] and "posts/b/blog-post.md was also changed on GitHub" in out["error"] and not out["waiting"]
+        assert hub.files["posts/a/new.md"] == f"New, {choice}.\n".encode() and b"Theirs" in hub.files[B] and "Mine" in here.files.read(B)
+        assert here.files.waiting() == [{"path": B, "conflict": True}]
+        assert web(here).post(f"/api/files/{choice}", json={"paths": [B]}).status_code == 200
+        team.flush(here)
+        assert here.files.waiting() == [] and hub.files[B].decode() == here.files.read(B) and ("Mine" if choice == "keep" else "Theirs") in here.files.read(B)
+
+
+@pytest.mark.important
+def test_people_can_save_while_a_commit_is_on_its_way(here, hub):
+    team.pull(here)
+    edit(here, B, "# Feature B\n\nOne.\n")
+    edit(here, "posts/a/new.md", "New.\n")
+
+    def meanwhile():
+        edit(here, B, "# Feature B\n\nTwo.\n")
+        here.files.delete("posts/a/new.md")
+    hub.before_commit = meanwhile
+    assert team.flush(here)["committed"] and b"One." in hub.files[B] and "Two." in here.files.read(B)
+    hub.before_commit = None
+    assert team.flush(here) == {"committed": True, "labels": 0, "error": None, "waiting": False}
+    assert b"Two." in hub.files[B] and here.files.waiting() == []
+
+
+def test_github_out_of_reach_keeps_everything(here, hub):
+    team.pull(here)
+    edit(here, B, "# Feature B\n\nMine.\n")
+    hub.fail = {"commit": httpx.Response(502)}
+    out = team.flush(here)
+    assert out["waiting"] and out["error"] and not out["committed"] and "Mine" in here.files.read(B)
+    hub.fail = {}
+    assert team.flush(here)["committed"] and b"Mine" in hub.files[B]
 
 
 def test_label_changes_go_over_the_connection(here, hub):
@@ -178,7 +240,7 @@ def test_label_changes_go_over_the_connection(here, hub):
     team.pull(here)
     assert items(here)[LI]["post_priority"] == 2                       # from its issue
     out = team.flush(here)
-    assert out == {"committed": True, "labels": 1, "error": None} and "labels" in hub.asked
+    assert out == {"committed": True, "labels": 1, "error": None, "waiting": False} and "labels" in hub.asked
 
 
 def test_the_rate_limit(here, hub):

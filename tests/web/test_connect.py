@@ -151,7 +151,7 @@ def test_disconnect_keeps_the_texts(app, signed_up, hub):
     assert sam.delete(f"/api/teams/{sam.team}/connection").status_code == 200
     assert sam.get(f"/api/teams/{sam.team}").json()["connection"] is None
     assert [i["title"] for i in sam.get("/api/data", headers=h).json()["items"]] == ["How to plant garlic"]
-    assert sam.post("/api/flush", headers=h).json() == {"committed": False, "labels": 0, "error": None}
+    assert sam.post("/api/flush", headers=h).json() == {"committed": False, "labels": 0, "error": None, "waiting": False}
     assert sam.post("/api/open", headers=h).json() == {"fresh": False}
 
 

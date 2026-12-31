@@ -17,6 +17,8 @@ MANIFEST = "content.yml"
 NOTE = "# Which GitHub issue this content belongs to: the first is the main one. See the README of Content Desk.\n"
 # Headings in social-posts.md that aren't posts.
 ASIDE = re.compile(r"^(sources?|before (posting|publishing)|notes?|checklist|publishing|posting|status|facts|claims|images?|pictures|media|hashtags|schedule|plan)\b", re.I)
+# One post each, and the name says the platform: linkedin.md, x-short.md. `post.md`: nobody has said yet. See docs/posts.md
+POST = re.compile(r"(linkedin|x|bluesky|medium|post)(?:-[\w-]+)?\.md")
 MEDIA = {".mp4", ".mov", ".webm", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
 
 
@@ -168,7 +170,15 @@ def folder_items(folder: str, paths: list[str], cfg: Config) -> list[Found]:
         return out
     for name, path in sorted(here.items()):
         stem = Path(name).name
-        if isinstance(own.get(name), dict) and own[name].get("kind") == "article" or re.fullmatch(r"(blog-post|article|.*-article)\.md", stem):
+        if (own_post := POST.fullmatch(stem)) and own_post[1] != "medium":
+            body = read(path).strip()
+            if body:
+                add(Found(path, folder, path, post_title(body), "thread" if len(T.thread_parts(body)) > 1 else "post", "none" if own_post[1] == "post" else own_post[1], text=body), name)
+        elif own_post:
+            raw = read(path)
+            piece = T.find_article(raw)
+            add(Found(path, folder, path, first_heading(raw, path), "article", "medium", text=raw[piece.start:piece.end]), name)
+        elif isinstance(own.get(name), dict) and own[name].get("kind") == "article" or re.fullmatch(r"(blog-post|article|.*-article)\.md", stem):
             raw = read(path)
             piece = T.find_article(raw)
             # Nothing says where it goes: Unaffiliated, until you or content.yml do.

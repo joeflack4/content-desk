@@ -18,38 +18,32 @@ def test_a_title_stays_when_the_text_changes_and_can_be_taken_back(gh):
     write("posts/a/content.yml", "issues: [1]\n")
     sync.run()
     i, first = state()[0], titles()
-    file = (REPO / "posts/a/social-posts.md").read_text()
+    li = "posts/a/linkedin.md"
     with client() as c:
         r = put(c, i[LI]["id"], '  My "own"  title: with, signs #1 ')
         assert r.status_code == 200, r.text
-        assert titles() == {**first, LI: 'My "own" title: with, signs #1'} and state()[0][LI]["title_set"]
-        assert (REPO / "posts/a/social-posts.md").read_text() == file                    # the text isn't touched
+        assert titles()[li] == 'My "own" title: with, signs #1' and state()[0][li]["title_set"] and state()[0][li]["id"] == i[LI]["id"]
+        assert titles()["posts/a/x.md"] == first[X] and state()[0][li]["text"] == i[LI]["text"]
         t = c.get(f"/api/items/{i[LI]['id']}/text").json()
         c.put(f"/api/items/{i[LI]['id']}/text", json={"subject": "", "body": "Another first line, long enough.", "hash": t["hash"]})
-        assert titles()[LI].startswith("My ")
+        assert titles()[li].startswith("My ")
         sync.run(force=True)
-        assert titles()[LI].startswith("My ")
+        assert titles()[li].startswith("My ")
         assert put(c, i[LI]["id"], "").status_code == 200
-        assert titles()[LI] == "Another first line, long enough." and not state()[0][LI]["title_set"]
+        assert titles()[li] == "Another first line, long enough." and not state()[0][li]["title_set"]
         c.post("/api/undo", json={"undo": put(c, i[LI]["id"], "Two").json()["undo"]})
-        assert titles()[LI] == "Another first line, long enough."
+        assert titles()[li] == "Another first line, long enough."
         assert put(c, i[LI]["id"], "x" * 201).status_code == 400
     assert yaml.safe_load((REPO / "posts/a/content.yml").read_text()) == {"issues": [1]}   # nothing left behind
 
 
-def test_a_shared_text_has_one_title_until_it_is_split(gh):
+def test_two_posts_with_the_same_words_have_their_own_titles(gh):
     sync.run()
     i = state()[0]
     with client() as c:
-        put(c, i[X]["id"], "Both")
-        assert titles()[X] == titles()[BS] == "Both"
-        t = c.get(f"/api/items/{i[X]['id']}/text").json()
-        c.put(f"/api/items/{i[X]['id']}/text", json={"subject": "", "body": "Only for X now.", "hash": t["hash"]})
-        now = {v["id"]: v["title"] for v in state()[0].values()}
-        assert now[i[X]["id"]] == now[i[BS]["id"]] == "Both"
         put(c, i[X]["id"], "X alone")
         now = {v["id"]: v["title"] for v in state()[0].values()}
-        assert (now[i[X]["id"]], now[i[BS]["id"]]) == ("X alone", "Both")
+        assert (now[i[X]["id"]], now[i[BS]["id"]]) == ("X alone", i[BS]["title"])
 
 
 def test_articles_and_videos(gh):

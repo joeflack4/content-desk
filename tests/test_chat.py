@@ -187,25 +187,24 @@ def served(fake):
     t.join(5)
 
 
-def test_a_shared_text_changes_for_one_platform_only(served):
+def test_a_post_changes_for_one_platform_only(served):
     c, i = served, ids()
     b = c.post("/api/blasts", json={"name": "Launch", "items": [i[X], i[BS]]}).json()["id"]
     c.post("/api/priority", json={"target": "items", "ids": [i[X]], "which": "post", "level": 1})
     h = text(c, i[X])["hash"]
     m = ask(c, i[X], ["tool", "save_post", {"post": i[X], "body": "Only for X.", "hash": h}], ["tool", "add_post", {"from_post": i[X], "platform": "linkedin", "body": "For LinkedIn."}])["messages"][1]
-    assert m["error"] is None and sorted(x["path"] for x in m["changes"]) == ["posts/a/content.yml", SOCIAL]
-    social = next(x for x in m["changes"] if x["path"] == SOCIAL)
-    assert social["posts"] == ["X", "LinkedIn"] and ["add", "For LinkedIn."] in social["diff"][-1] and "Short text for both." not in json.dumps(social["diff"][-1])
+    assert m["error"] is None and {"posts/a/x.md", "posts/a/linkedin-2.md", SOCIAL} <= {x["path"] for x in m["changes"]}
     assert text(c, i[X])["body"] == "Only for X." and text(c, i[BS])["body"] == "Short text for both." and "Body text." in text(c, i[ART])["body"]
-    new = next(k for k, v in state()[0].items() if v["text"] == "For LinkedIn.")
-    assert state()[0][new]["blasts"] == [b]
-    changed = (REPO / SOCIAL).read_text()
-    for x in reversed(m["changes"]):                                                          # undo puts all of it back, and keeps the decisions
-        assert c.post("/api/chat/undo", json={"key": "blast-launch", "change": x["id"]}).status_code == 200
-        assert (REPO / SOCIAL).read_text() == (POSTS if x is m["changes"][-1] else changed)      # the text and its line in content.yml go together
-    c.post("/api/chat/undo", json={"key": "blast-launch", "change": m["changes"][0]["id"]})
+    new = next(v for v in state()[0].values() if v["text"] == "For LinkedIn.")
+    assert new["blasts"] == [b]
+    changed = {p: (REPO / "posts/a" / p).read_text() for p in ("x.md", "bluesky.md", "linkedin.md", "linkedin-2.md")}
+    change = m["changes"][-1]["id"]
+    assert c.post("/api/chat/undo", json={"key": "blast-launch", "change": change}).status_code == 200                  # undo puts all of it back, and keeps the decisions
+    assert (REPO / SOCIAL).read_text() == POSTS and not any((REPO / "posts/a" / p).exists() for p in changed)
     now = state()[0]
     assert now[X]["id"] == i[X] and now[X]["post_priority"] == 1 and now[X]["blasts"] == [b]
+    c.post("/api/chat/undo", json={"key": "blast-launch", "change": change})
+    assert changed == {p: (REPO / "posts/a" / p).read_text() for p in changed} and state()[0]["posts/a/x.md"]["id"] == i[X]
 
 
 def test_the_tools_have_limits(served):

@@ -8,7 +8,8 @@ import { scope } from '../scope';
 import { Card, Forgot, Invite, NewTeam, Reset, SignIn, SignUp, Verify } from './Auth';
 import { client, type Me, type Repos, type Usage } from './client';
 import { Connect } from './Connect';
-import { Flusher } from './flush';
+import { Flusher, flushTeam } from './flush';
+import { Status } from './Status';
 import type { FromGithub } from './github';
 import { Account, ALERT, Menu, TeamSettings, Teams } from './Settings';
 import './web.css';
@@ -79,11 +80,15 @@ export function Web({ first, github: given }: { first: Me; github: FromGithub })
     if (signedIn && team !== null) loadUsage().catch(() => undefined);
   }, [signedIn, team, loadUsage]);
 
-  const flusher = useMemo(() => (team === null ? null : new Flusher(team, (r) => {
+  const [sending, setSending] = useState(false);
+  const shown = useRef(false);                     // the page lists something that waits
+  const flusher = useMemo(() => (team === null ? null : new Flusher(flushTeam(team), (r) => {
     if (scope.team !== team) return;
     setError(r.error);
-    if (r.committed || r.labels || r.error) reread.current();
-  })), [team]);
+    if (r.committed || r.labels || r.error || shown.current) reread.current();
+  }, setSending)), [team]);
+  const waiting = useCallback((something: boolean) => { shown.current = something; flusher?.left(something); }, [flusher]);
+  const send = useCallback(async () => { await flusher?.ask(); }, [flusher]);
   // Whether there's a repo behind the team. Without one there's nothing to send.
   const know = useCallback((on: boolean) => { flusher?.connected(on); setConnected(on); }, [flusher]);
   useEffect(() => {
@@ -92,9 +97,16 @@ export function Web({ first, github: given }: { first: Me; github: FromGithub })
     if (signedIn && team !== null) client.team(team).then((t) => { know(!!t.connection); void flusher?.now(); }, () => undefined);
   }, [signedIn, team, flusher, know]);
   useEffect(() => {
-    const hidden = () => { if (document.visibilityState === 'hidden') void flusher?.now(true); };
-    document.addEventListener('visibilitychange', hidden);
-    return () => { document.removeEventListener('visibilitychange', hidden); void flusher?.now(); };    // another team: send what's left of this one
+    if (!flusher) return;
+    const seen = () => { if (document.visibilityState === 'hidden') flusher.hidden(); else flusher.back(); };
+    document.addEventListener('visibilitychange', seen);
+    window.addEventListener('online', flusher.back);
+    return () => {
+      document.removeEventListener('visibilitychange', seen);
+      window.removeEventListener('online', flusher.back);
+      void flusher.now();                          // another team: send what's left of this one
+      flusher.stop();
+    };
   }, [flusher]);
   const opened = useCallback(async () => {
     try {
@@ -166,16 +178,17 @@ export function Web({ first, github: given }: { first: Me; github: FromGithub })
 
   const full = usage?.usage.filter((u) => u.share >= ALERT) ?? [];
   const parts: WebParts = {
-    connected, error, attach, opened,
-    bar: (ask: Ask) => (
+    connected, attach, opened, waiting,
+    status: (given) => <Status {...given} connected={connected} error={error} sending={sending} send={send} />,
+    bar: (ask: Ask, help: () => void) => (
       <>
         {full.map((u) => <a key={u.id} className="usage-note" href="#/account">{u.name}: {Math.round(u.share * 100)}% used</a>)}
-        <Menu me={me} team={here} pick={(id) => ask(() => pick(id))} signOut={() => ask(() => void signOut())} />
+        <Menu me={me} team={here} pick={(id) => ask(() => pick(id))} signOut={() => ask(() => void signOut())} help={help} />
       </>
     ),
-    page: (which: SettingsPage, ask: Ask) => {
+    page: (which: SettingsPage, ask: Ask, addresses) => {
       if (which === 'teams') return <Teams me={me} team={here} pick={(id) => ask(() => pick(id))} make={make} />;
-      if (which === 'team') return <TeamSettings key={here.id} me={me} id={here.id} changed={() => reload()} connection={know} left={async () => { forgetKept(); home(); await reload(null); }} />;
+      if (which === 'team') return <TeamSettings key={here.id} me={me} id={here.id} addresses={addresses} changed={() => reload()} connection={know} left={async () => { forgetKept(); home(); await reload(null); }} />;
       return <Account me={me} team={here} changed={() => reload()} loadUsage={loadUsage} />;
     },
   };

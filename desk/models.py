@@ -80,6 +80,9 @@ class Item(Base):
     url: Mapped[str | None]
     posted_at: Mapped[str | None]
     audience: Mapped[str | None]               # users, devs
+    notes: Mapped[str] = mapped_column(Text, default="", server_default="")
+    scheduled_on: Mapped[str | None]           # 2027-01-31. When you want to post it: the app doesn't do that by itself
+    scheduled_time: Mapped[str | None]         # 09:30, or only a date
     issues: Mapped[list["ItemIssue"]] = relationship(order_by="ItemIssue.position", cascade="all, delete-orphan", lazy="selectin")
     blasts: Mapped[list["BlastItem"]] = relationship(cascade="all, delete-orphan", lazy="selectin", back_populates="item")
 
@@ -90,6 +93,26 @@ class ItemIssue(Base):
     item_id: Mapped[int] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), primary_key=True)
     issue_number: Mapped[int] = mapped_column(primary_key=True, index=True)
     position: Mapped[int]
+
+
+class Comment(Base):
+    """Only here, not in planning.json: see comments.py."""
+    __tablename__ = "comments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), index=True)
+    author_id: Mapped[int | None]              # an account on the web. None: you, in the local app
+    author: Mapped[str]
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[str]
+    edited_at: Mapped[str | None]
+
+
+class Posting(Base):
+    """A platform where you write new posts at another address than usual, or that needs your user name. See composing.py."""
+    __tablename__ = "posting"
+    platform: Mapped[str] = mapped_column(primary_key=True)
+    url: Mapped[str | None]
+    username: Mapped[str | None]
 
 
 class Blast(Base):

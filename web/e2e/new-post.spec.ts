@@ -27,7 +27,8 @@ test('one text for two platforms makes two posts, and opens the first', async ({
   await expect(page.getByRole('button', { name: 'Add existing', includeHidden: true })).toHaveCount(1);
   const add = dialog(page).getByRole('button', { name: 'Add', exact: true });
   await text(page).fill('Basil wilts on Mondays.');
-  await expect(add).toBeDisabled();                                    // for which platform?
+  await add.click();                                                   // for which platform?
+  await expect(dialog(page).getByRole('alert')).toHaveText('Tick at least one platform.');
   await dialog(page).getByLabel('X', { exact: true }).check();
   await dialog(page).getByLabel('Bluesky').check();
   await expect(dialog(page).getByText('X: 23/280')).toBeVisible();
@@ -40,23 +41,27 @@ test('one text for two platforms makes two posts, and opens the first', async ({
   expect(made.map((i) => i.platform).sort()).toEqual(['bluesky', 'x']);
 });
 
-test('an article needs a subject, and has a text of its own', async ({ page, request }) => {
+test('an article needs a subject, and can go out with a short post', async ({ page, request }) => {
   await start(page);
   await dialog(page).getByLabel('X', { exact: true }).check();
   await dialog(page).getByLabel('Medium article').check();
-  await expect(dialog(page).getByLabel('X', { exact: true })).not.toBeChecked();
+  await expect(dialog(page).getByLabel('X', { exact: true })).toBeChecked();
   await text(page).fill('How the reminder knows.');
-  await expect(dialog(page).getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
-  await dialog(page).getByLabel('Subject').fill('A plant that asks');
   await dialog(page).getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.locator('.panel h1')).toHaveText('A plant that asks');
-  expect((await data(request)).items.find((i) => i.title === 'A plant that asks')!.platform).toBe('medium');
+  await expect(dialog(page).getByRole('alert')).toHaveText('The article needs a subject.');
+  await expect(dialog(page).getByLabel('Subject of the article')).toBeFocused();
+  await dialog(page).getByLabel('Title').fill('A plant');              // the subject follows the title
+  await expect(dialog(page).getByLabel('Subject of the article')).toHaveValue('A plant');
+  await dialog(page).getByLabel('Subject of the article').fill('A plant that asks');
+  await dialog(page).getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(async () => (await data(request)).items.filter((i) => ['A plant that asks', 'A plant'].includes(i.title)).map((i) => i.platform).sort()).toEqual(['medium', 'x']);
 });
 
 test('a mistake is shown in the form, and typed text is not lost by accident', async ({ page }) => {
   await start(page);
   await dialog(page).getByLabel('Medium article').check();
-  await dialog(page).getByLabel('Subject').fill('S');
+  await dialog(page).getByLabel('Subject of the article').fill('S');
   await text(page).fill('Text\n\n## Before publishing\n\n- check');
   await dialog(page).getByRole('button', { name: 'Add', exact: true }).click();
   await expect(dialog(page).getByRole('alert')).toContainText("wouldn't be posted");

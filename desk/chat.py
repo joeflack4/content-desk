@@ -33,7 +33,7 @@ HERE = local()
 REPO, DATA, SET, NAME = HERE.root, HERE.data, HERE.settings, HERE.name
 FOLDER = DATA / "chats"
 EDITABLE = (".md", ".txt", ".json")
-# What agents and programs take their orders from. And social-posts.md, which only the app's own tools change (chat_tools.py): they keep the texts in it apart.
+# What agents and programs take their orders from. And social-posts.md, the older kind of file with several posts: only the app's own tools change it (chat_tools.py).
 OFF_LIMITS = ("AGENTS.md", "CLAUDE.md", "AGENTS.local.md", "CLAUDE.local.md", "package.json", "package-lock.json", "tsconfig.json", "social-posts.md")
 TOOLS = ("read_post", "save_post", "add_post", "read_issue", "read_pull_request")
 MINUTES = 15            # then an answer is stopped

@@ -1,7 +1,7 @@
 // The web version in a real browser: its own server, on a throwaway database, with made-up people.
 import { defineConfig } from '@playwright/test';
 
-const port = 8791;
+const port = Number(process.env.E2E_PORT ?? 8791);
 export default defineConfig({
   testDir: 'e2e-web',
   workers: 1,                       // the tests share one server

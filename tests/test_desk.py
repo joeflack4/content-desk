@@ -290,15 +290,18 @@ def test_a_change_from_git_is_taken_over_not_overwritten(gh):
 # ---------- text ----------
 @pytest.mark.important
 def test_editing_touches_only_the_post(gh):
+    """The first change to a file of the older kind gives each of its posts a file."""
     sync.run()
     with client() as c:
         items = state()[0]
         t = c.get(f"/api/items/{items[X]['id']}/text").json()
-        assert t["body"] == "Short text for both." and t["notes"] == "Count again." and t["shared_with"] == [items[BS]["id"]]
-        r = c.put(f"/api/items/{items[X]['id']}/text", json={"subject": "", "body": "New text.\n\nTwo lines.", "hash": t["hash"], "together": True})
+        assert t["body"] == "Short text for both." and t["notes"] == "Count again."
+        r = c.put(f"/api/items/{items[X]['id']}/text", json={"subject": "", "body": "New text.\n\nTwo lines.", "hash": t["hash"]})
         assert r.status_code == 200
-        assert (REPO / "posts/a/social-posts.md").read_text() == POSTS.replace("Short text for both.", "New text.\n\nTwo lines.")
-        assert state()[0][BS]["text"] == "New text.\n\nTwo lines."
+        assert not (REPO / "posts/a/social-posts.md").exists()
+        assert (REPO / "posts/a/x.md").read_text() == "New text.\n\nTwo lines.\n" and (REPO / "posts/a/bluesky.md").read_text() == "Short text for both.\n"
+        now = {i["id"]: i for i in state()[0].values()}
+        assert now[items[BS]["id"]]["text"] == "Short text for both." and now[items[X]["id"]]["notes"] == "Count again."
         assert c.put(f"/api/items/{items[X]['id']}/text", json={"body": "Late", "hash": t["hash"]}).status_code == 409
         a = c.get(f"/api/items/{items[ART]['id']}/text").json()
         assert a["subject"] == "Feature A" and a["body"].startswith("*Made with AI agents.*") and a["body"].endswith("```")
@@ -308,15 +311,17 @@ def test_editing_touches_only_the_post(gh):
         assert (REPO / ART).read_text() == ARTICLE.replace("# Feature A", "# A better title").replace("Body text.", "Better text.")
 
 
-@pytest.mark.parametrize("body", ["", "## Another heading\n\ntext", "```\ncode\n```", "*all of it in italics*"])
-def test_text_that_would_break_the_file_is_refused(gh, body):
+@pytest.mark.parametrize("body", ["## Another heading\n\ntext", "```\ncode\n```", "*all of it in italics*", "# Only a heading"])
+def test_a_post_can_hold_any_text(gh, body):
     sync.run()
     with client() as c:
         i = state()[0][LI]["id"]
         t = c.get(f"/api/items/{i}/text").json()
-        r = c.put(f"/api/items/{i}/text", json={"body": body, "hash": t["hash"]})
-        assert r.status_code == 400
-    assert (REPO / "posts/a/social-posts.md").read_text() == POSTS
+        assert c.put(f"/api/items/{i}/text", json={"body": " ", "hash": t["hash"]}).status_code == 400
+        assert (REPO / "posts/a/social-posts.md").read_text() == POSTS            # nothing was changed, so nothing was split
+        assert c.put(f"/api/items/{i}/text", json={"body": body, "hash": t["hash"]}).json()["text"]["body"] == body
+        sync.run(force=True)
+        assert c.get(f"/api/items/{i}/text").json()["body"] == body
 
 
 def test_counting():
@@ -336,8 +341,8 @@ def test_linking_writes_beside_the_file(gh):
         assert c.put(f"/api/items/{items[LI]['id']}/issues", json={"issues": [2, 1]}).status_code == 200
         assert c.put(f"/api/items/{items[LI]['id']}/issues", json={"issues": [77]}).status_code == 400
     sync.run(force=True)
-    items = state()[0]
-    assert (items[B]["issues"], items[LI]["issues"], items[ART]["issues"]) == ([2], [2, 1], [1])
+    now = state()[0]
+    assert (now[B]["issues"], now["posts/a/linkedin.md"]["issues"], now[ART]["issues"], now["posts/a/x.md"]["issues"]) == ([2], [2, 1], [1], [1])
 
 
 def test_platform_change_survives_a_sync(gh):
@@ -345,10 +350,11 @@ def test_platform_change_survives_a_sync(gh):
     with client() as c:
         items = state()[0]
         assert c.patch("/api/items", json={"ids": [items[LI]["id"]], "platform": "x"}).status_code == 200
-        assert c.patch("/api/items", json={"ids": [items[X]["id"]], "platform": "medium"}).status_code == 400
+        assert c.patch("/api/items", json={"ids": [items[X]["id"]], "platform": "youtube"}).status_code == 400
+        assert c.patch("/api/items", json={"ids": [items[BS]["id"]], "platform": "none"}).status_code == 200
     sync.run(force=True)
     now = state()[0]
-    assert now["posts/a/social-posts.md#LinkedIn@x"]["id"] == items[LI]["id"]
+    assert {k: now[k]["id"] for k in ("posts/a/x.md", "posts/a/x-2.md", "posts/a/post.md")} == {"posts/a/x.md": items[X]["id"], "posts/a/x-2.md": items[LI]["id"], "posts/a/post.md": items[BS]["id"]}
 
 
 @pytest.mark.important

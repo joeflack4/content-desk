@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from .. import backup, db, push, settings, space, sync
 from ..github import GithubError
 from ..models import Base, Issue, Item, LabelChange
-from ..space import CONFIG, OPEN, PLAN, Conflict, Problem, Space
+from ..space import CONFIG, OPEN, Conflict, Problem, Space
 from .files import TableFiles, iso, readable, too_much
 from .provider import Provider, blob_sha
 from .schema import StoreEdit, StoreFile, lock, name, newest
@@ -32,10 +32,11 @@ FRESH = 300         # seconds. A team that was read this recently isn't read aga
 class Team(Space):
     """Made for one request, and cheap: nothing is read until it's needed."""
     offline = property(lambda self: not (self.provider and self.provider.repo))
+    who = property(lambda self: self._who)
 
-    def __init__(self, engine: Engine, team_id: int, provider: Provider | None):
+    def __init__(self, engine: Engine, team_id: int, provider: Provider | None, who: tuple[int | None, str] = (None, "")):
         self.engine = engine.execution_options(schema_translate_map={None: name(team_id)})
-        self.id, self.provider = team_id, provider
+        self.id, self.provider, self._who = team_id, provider, who
         self.files = TableFiles(self, provider)
         self.talking = TALKING[team_id]
         self._read: tuple[str, settings.Settings] | None = None
@@ -93,9 +94,9 @@ class Team(Space):
         return self.provider.graphql(query, variables)
 
 
-def open_space(engine: Engine, team_id: int, connection: Provider | None = None) -> Team:
-    """`engine`: from schema.connect. `connection`: None if the team has none."""
-    return Team(engine, team_id, connection)
+def open_space(engine: Engine, team_id: int, connection: Provider | None = None, who: tuple[int | None, str] = (None, "")) -> Team:
+    """`engine`: from schema.connect. `connection`: None if the team has none. `who`: the account and its name."""
+    return Team(engine, team_id, connection, who)
 
 
 def remember(here: Team) -> None:
@@ -130,27 +131,32 @@ def pull(here: Team, force: bool = False, always: bool = True) -> dict | None:
 
 
 def flush(here: Team) -> dict:
-    """Sends planning.json and the waiting label changes. {committed, labels, error}. Safe to call often: with nothing to send it's one look at the database."""
-    out: dict = {"committed": False, "labels": 0, "error": None}
+    """Sends every change that waits: files in one commit, then labels. {committed, labels, error, waiting}. Safe to call often: with nothing to send it's one look at the database.
+
+    `waiting`: something is left, and it's worth trying again. A file that was changed in both places isn't: that needs a person."""
+    out: dict = {"committed": False, "labels": 0, "error": None, "waiting": False}
     if not here.provider:
         return out
     with space.use(here):
         with db.session() as s:
-            waits = PLAN in here.files.changed(), not here.offline and bool(s.scalar(select(func.count()).select_from(LabelChange)))
+            waits = bool(here.files.changed()), not here.offline and bool(s.scalar(select(func.count()).select_from(LabelChange)))
         if not any(waits):
             return out
         if waits[0]:
             try:
-                out["committed"] = backup.save()
-            except (backup.Later, Problem) as e:
-                out["error"] = str(e)
+                r = here.files.push()
+                out["committed"] = bool(r["sent"])
+                if n := len(r["conflicts"]):
+                    out["error"] = f"{r['conflicts'][0]}{f' and {n - 1} more' if n > 1 else ''} {'was' if n == 1 else 'were'} also changed on GitHub. Choose which version to keep"
+            except (backup.Later, Problem, GithubError) as e:
+                out["error"], out["waiting"] = str(e), True
             with db.session() as s:
                 db.put(s, "backup_error", out["error"] or "")
         if waits[1]:
             out["labels"], error = push.push()
-            out["error"] = out["error"] or error
+            out["error"], out["waiting"] = out["error"] or error, out["waiting"] or bool(error)
         remember(here)
-    log.info("team %s: planning %s, %s issues labelled%s", here.id, "sent" if out["committed"] else "not sent", out["labels"], ", with a problem" if out["error"] else "")
+    log.info("team %s: files %s, %s issues labelled%s", here.id, "sent" if out["committed"] else "not sent", out["labels"], ", with a problem" if out["error"] else "")
     return out
 
 

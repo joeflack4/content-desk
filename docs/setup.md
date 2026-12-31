@@ -40,7 +40,7 @@ They're in `content-desk/config.yml` in your content folder. Commit that file wi
 
 ```yaml
 folders:
-  - articles/*           # articles/<story>/blog-post.md
+  - articles/*           # articles/<story>/medium.md
   - videos/2026/*
   - scripts
 video_folders: [videos/2026/*]
@@ -56,15 +56,17 @@ A file that no rule covers shows up under Unlinked, so nothing goes missing:
 
 | File | Post |
 |---|---|
+| `linkedin.md`, `x.md`, `bluesky.md`, and names such as `x-short.md` | A post for that platform. The whole file is the text. `post.md`: Unaffiliated |
+| `medium.md`, `medium-....md` | An article for Medium. A part under "Before publishing" isn't posted |
 | `blog-post.md`, `article.md`, `...-article.md` | An article. A part under "Before publishing" isn't posted |
-| `social-posts.md` | Each heading. Its platform is the one it names: LinkedIn, X, Bluesky. Headings such as "Sources" and "Notes" aren't posts |
+| `social-posts.md`, the older way | Each heading, until the file is [split](posts.md#older-folders). Its platform is the one it names: LinkedIn, X, Bluesky. Headings such as "Sources" and "Notes" aren't posts |
 | `script.md`, `short-script.md`, and `.md` files in `scripts/` | A video, by its script |
 | A folder with `video.json` | One video: `title`, `format` (`tall` or `wide`) |
 | A folder with `module.json` | A clip that other videos use: `title`, `issues`, `formats` |
 | A `.json` file with `title` and `parts` | A video that's planned as a cut of clips |
 | `description.txt` beside a video | Its title on YouTube (first line) and description |
 
-Italic lines at the start of a text, and anything around a single code block, are notes that aren't posted.
+In `social-posts.md`, italic lines at the start of a text, and anything around a single code block, are notes that aren't posted.
 
 ## Linking a file to its issue
 
@@ -76,8 +78,8 @@ items:                        # only for what differs from the folder
   scripts/part-1.md: {issues: [161]}
   scripts/part-2.md: {title: How it works}   # a title of your own, instead of the one from the text. In the app: click the title
   scripts/copy.md: support    # not a post of its own
-  "social-posts.md#Short one": {platforms: [x, bluesky]}
-  blog-post.md: {platform: medium}   # else Unaffiliated, unless the text or social-posts.md mentions Medium
+  x-short.md: {title: The short one, issues: [152]}
+  blog-post.md: {platform: medium}   # better: call it medium.md
 ```
 
 `not_a_post: A bug report` says that the folder holds no posts.
@@ -151,7 +153,7 @@ posting:
 | In | Filled in by the app |
 |---|---|
 | both | `{skill}`, `{how}` (which skill to use, or what to do without one), `{folder}`, `{id}` (the number on screen) |
-| `post` | `{title}`, `{platform}`, `{key}` (its file and heading), `{text}` |
+| `post` | `{title}`, `{platform}`, `{key}` (its file), `{text}` |
 | `blast` | `{name}`, `{posts}` (a list of what's still to post) |
 
 There's no prompt for a post that's posted or parked, or that has no platform. Clips aren't posted on their own.

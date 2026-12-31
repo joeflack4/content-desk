@@ -3,15 +3,16 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
+from datetime import datetime
 from itertools import count as count_from
 from pathlib import Path
 
 from sqlalchemy import func, inspect, select
 from sqlalchemy.orm import Session
 
-from . import db, order, scan, space, unlinked
+from . import composing, db, order, scan, space, unlinked
 from . import text as T
-from .models import Blast, BlastItem, File, Issue, Item, ItemIssue, ItemLink, Label, LabelChange, SyncState
+from .models import Blast, BlastItem, Comment, File, Issue, Item, ItemIssue, ItemLink, Label, LabelChange, SyncState
 from .space import Conflict, Problem
 from .vocab import AUDIENCES, GROUP_OF, LEVEL_NAMES, LEVELS, LINK_KINDS, PLATFORM, PLATFORMS, PREFIX, STATUSES, level_from
 
@@ -88,6 +89,8 @@ def data(s: Session) -> dict:
     here.files.fetch(video.values())
     state = dict(s.execute(select(SyncState.key, SyncState.value).where(SyncState.key.in_(["github_error", "last_sync", "last_push", "backup_error"]))).all())
     _held = list(s.scalars(select(Item).where(Item.missing, Item.id.in_(select(BlastItem.item_id)))))     # so that the blasts below don't load them one by one
+    talk = dict(s.execute(select(Comment.item_id, func.count()).group_by(Comment.item_id)).all())
+    waiting = here.files.waiting()
     rows = []
     for i in items:
         numbers = [x.issue_number for x in i.issues]
@@ -98,7 +101,8 @@ def data(s: Session) -> dict:
             "post_priority": i.post_priority, "post_priority_from": i.post_priority_from, "creation_priority": main.creation_priority if main else None,
             "issues": numbers, "labels": sorted({x for k in known for x in plain(k)}), "project": next((p for k in known if (p := project(k))), None) or i.project,
             "effort": main.effort if main else None, "blasts": [b.blast_id for b in i.blasts], "links": links[i.id], "folder": i.folder, "path": i.path, "section": i.section,
-            "words": i.words, "chars": i.chars, "over_limit": i.over_limit, "no_description": i.id in video and not scan.description(video[i.id])[1], "gaps": i.gaps, "seconds": i.seconds, "url": i.url, "posted_at": i.posted_at, "updated_at": i.updated_at, "text": i.text})
+            "words": i.words, "chars": i.chars, "over_limit": i.over_limit, "no_description": i.id in video and not scan.description(video[i.id])[1], "gaps": i.gaps, "seconds": i.seconds, "url": i.url, "posted_at": i.posted_at, "updated_at": i.updated_at, "text": i.text,
+            "notes": i.notes, "scheduled_on": i.scheduled_on, "scheduled_time": i.scheduled_time, "comments": talk.get(i.id, 0)})
     out_issues = [{
         "number": n, "title": i.title, "state": i.state, "url": i.url, "body": i.body, "labels": plain(i), "creation_priority": i.creation_priority,
         "post_priority": wanted_post(n, i, holds[n]), "effort": i.effort, "project": project(i), "setup": any(x.name == "setup" for x in i.labels),
@@ -111,8 +115,8 @@ def data(s: Session) -> dict:
             **cover,
             "ideas_without_content": [x["number"] for x in out_issues if x["state"] == "open" and not x["setup"] and not x["items"]],
             "files": s.scalar(select(func.count()).select_from(File))},
-        "github": {"waiting": s.scalar(select(func.count(func.distinct(LabelChange.issue_number)))), "error": state.get("github_error") or None, **{k: state.get(k) or None for k in ("last_sync", "last_push", "backup_error")}},
-        "platforms": PLATFORMS}
+        "github": {"files": waiting, "waiting": s.scalar(select(func.count(func.distinct(LabelChange.issue_number)))), "error": state.get("github_error") or None, **{k: state.get(k) or None for k in ("last_sync", "last_push", "backup_error")}},
+        "platforms": PLATFORMS, "posting": composing.addresses(s)}
 
 
 # ---------- priorities ----------
@@ -277,15 +281,25 @@ def update_items(s: Session, ids: list[int], changes: dict) -> dict:
     url = changes.get("url")
     if url and not re.match(r"https?://", url):
         raise Problem("The address has to start with http:// or https://")
+    for k, form, what in (("scheduled_on", "%Y-%m-%d", "date"), ("scheduled_time", "%H:%M", "time")):
+        if changes.get(k):
+            try:
+                changes[k] = datetime.strptime(changes[k], form).strftime(form)
+            except ValueError:
+                raise Problem(f"That isn't a {what}") from None
+    if len(changes.get("notes") or "") > 100_000:
+        raise Problem("The notes can have up to 100,000 characters")
     u: dict = {}
     if "status" in changes:
         u = {"status": [[i.id, i.status, i.posted_at] for i in rows]}
         before = order.finished(s)
         places = {b.id: b.manual for b in s.scalars(select(Blast))}
     for i in rows:
-        for k in ("status", "url", "audience"):
+        for k in ("status", "url", "audience", "notes", "scheduled_on", "scheduled_time"):
             if k in changes:
-                setattr(i, k, changes[k] or None if k == "url" else changes[k])
+                setattr(i, k, changes[k] or None if k in ("url", "scheduled_on", "scheduled_time") else changes[k] or "" if k == "notes" else changes[k])
+        if not i.scheduled_on:
+            i.scheduled_time = None
         if "status" in changes:
             i.posted_at = (i.posted_at or db.now()) if i.status == "posted" else None
     if u:
@@ -299,28 +313,6 @@ def known_audience(name: str | None) -> str:
     if name not in AUDIENCES:
         raise Problem(f"An audience is one of: {', '.join(AUDIENCES)}")
     return name
-
-
-def set_platform(s: Session, i: Item, platform: str) -> None:
-    """The platform is a fact about the text, so it goes in content.yml."""
-    if platform not in PLATFORM:
-        raise Problem("Unknown platform")
-    if platform == i.platform:
-        return
-    if i.section and shared(s, i):
-        raise Problem("Two platforms share this text. Change it first, so that it gets its own")
-    if s.scalar(select(Item).where(Item.key == i.key.rsplit("@", 1)[0] + "@" + platform)) and i.section:
-        raise Problem("There's already a post like this for that platform")
-    m = scan.manifest(i.folder)
-    entry = m.setdefault("items", {}).setdefault(manifest_name(i), {})
-    if not isinstance(entry, dict):
-        raise Problem(f"Change {i.folder}/content.yml by hand")
-    entry.pop("platforms", None)
-    entry["platform"] = platform
-    scan.write_manifest(i.folder, m)
-    if i.section:
-        i.key = i.key.rsplit("@", 1)[0] + "@" + platform
-    i.platform = platform
 
 
 def manifest_name(i: Item) -> str:
@@ -337,6 +329,8 @@ def link_issues(s: Session, i: Item, numbers: list[int]) -> None:
     for n in numbers:
         if not s.get(Issue, n):
             raise Problem(f"There's no issue #{n}. Sync first if it's new")
+    from .versions import own_file
+    own_file(s, i)
     before = issues_of([i])
     m = scan.manifest(i.folder)
     others = [x for x in live(s) if x.folder == i.folder and x.id != i.id]
@@ -354,9 +348,6 @@ def link_issues(s: Session, i: Item, numbers: list[int]) -> None:
         if not isinstance(entry, dict):
             raise Problem(f"Change {i.folder}/content.yml by hand")
         entry["issues"] = numbers
-        for x in others:                       # the same text on another platform has the same line
-            if x.section and (x.path, x.section) == (i.path, i.section):
-                relink(s, x, numbers)
     order = {k: m[k] for k in ("issues", "items") if m.get(k)}
     scan.write_manifest(i.folder, {**order, **{k: v for k, v in m.items() if k not in ("issues", "items")}})
     relink(s, i, numbers)
@@ -372,14 +363,10 @@ def relink(s: Session, i: Item, numbers: list[int]) -> None:
     i.issues = [ItemIssue(issue_number=n, position=k) for k, n in enumerate(numbers)]
 
 
-def shared(s: Session, i: Item) -> list[int]:
-    return [x.id for x in s.scalars(select(Item).where(Item.path == i.path, Item.section == i.section, Item.id != i.id, ~Item.missing))] if i.section else []
-
-
 def locate(i: Item) -> tuple[str, T.Piece]:
     raw = scan.read(i.path)
     if not i.section:
-        return raw, T.find_article(raw)
+        return raw, T.find_article(raw) if i.kind == "article" else T.Piece(*T.trim(raw, 0, len(raw)), "")
     sec = T.find_section(raw, i.section)
     if not sec:
         raise Conflict("This post's heading is no longer in the file. Sync first")
@@ -387,7 +374,7 @@ def locate(i: Item) -> tuple[str, T.Piece]:
 
 
 def get_text(s: Session, i: Item) -> dict:
-    out = {"id": i.id, "has_subject": PLATFORM[i.platform]["has_subject"] or i.kind == "article", "subject": "", "body": "", "notes": "", "script": None, "shared_with": shared(s, i)}
+    out = {"id": i.id, "has_subject": PLATFORM[i.platform]["has_subject"] or i.kind == "article", "subject": "", "body": "", "notes": "", "script": None}
     try:
         if GROUP_OF[i.kind] == "written":
             raw, p = locate(i)
@@ -411,8 +398,8 @@ def get_text(s: Session, i: Item) -> dict:
     return out
 
 
-def save_text(s: Session, i: Item, subject: str, body: str, hash_: str, together: bool = False) -> dict:
-    """Writes the file. A text that other platforms share changes for this one only, unless `together`."""
+def save_text(s: Session, i: Item, subject: str, body: str, hash_: str) -> dict:
+    """Writes the file."""
     if i.kind == "clip":
         raise Problem("A clip has no text to post")
     old = get_text(s, i)
@@ -422,13 +409,11 @@ def save_text(s: Session, i: Item, subject: str, body: str, hash_: str, together
     body = body.replace("\r\n", "\n").strip()
     if not body and GROUP_OF[i.kind] == "written":
         raise Problem("The text is empty. To drop a post, delete it or set its status to parked")
-    if out_of_reach(body, i):
-        raise Problem("A post can't hold a line that starts with ``` here: the file uses those to mark the post")
-    if old["shared_with"] and not together:
-        if body != old["body"]:
-            from .versions import split
-            split(s, i, body)
-        return get_text(s, i)
+    if body == old["body"] and subject in ("", old["subject"]):
+        return old
+    if i.section:
+        from .versions import own_file
+        own_file(s, i)
     if GROUP_OF[i.kind] == "video":
         space.current().files.write(scan.description_path(i.key, i.folder, i.path), f"{subject}\n\n{body}\n")
         i.title = i.title if i.title_set else subject or i.title
@@ -438,26 +423,18 @@ def save_text(s: Session, i: Item, subject: str, body: str, hash_: str, together
         new = raw[:p.start] + body + raw[p.end:]
         if p.subject and subject:                # it comes before the body, so the body's place is still right
             new = raw[:p.subject[0]] + subject + raw[p.subject[1]:p.start] + body + raw[p.end:]
-        if i.section:                            # the text must not turn into another section, or lose its end
-            sec = T.find_section(new, i.section)
-            q = T.find_post(new, sec.start, sec.end) if sec else None
-            if not q or new[q.start:q.end] != body:
-                raise Problem("That text would break the file apart: a post can't have its own headings, or be empty")
+        elif i.kind == "article":
+            new = f"# {subject or i.title}\n\n{new.lstrip()}" if not p.subject else new
         space.current().files.write(i.path, new)
         i.text = body
-        i.title = i.title if i.title_set else subject if i.kind == "article" and subject else scan.post_title(body) if i.section else i.title
-    rows = [i] + [s.get(Item, x) for x in old["shared_with"]]
-    for x in rows:
-        x.text, x.text_hash, x.updated_at = i.text, T.digest(i.text), db.now()
-        x.title = i.title if x.section else x.title
-        for k, v in T.measure(x.text, x.platform, x.kind == "thread").items():
-            setattr(x, k, v)
+        i.title = i.title if i.title_set else (subject or i.title) if i.kind == "article" else scan.post_title(body)
+    i.text_hash, i.updated_at = T.digest(i.text), db.now()
+    if i.kind in ("post", "thread"):
+        i.kind = "thread" if len(T.thread_parts(body)) > 1 else "post"
+    for k, v in T.measure(i.text, i.platform, i.kind == "thread").items():
+        setattr(i, k, v)
     s.flush()
     return get_text(s, i)
-
-
-def out_of_reach(body: str, i: Item) -> bool:
-    return bool(i.section) and bool(re.search(r"(?m)^```", body))
 
 
 # ---------- blasts and links ----------

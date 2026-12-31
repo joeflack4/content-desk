@@ -203,12 +203,78 @@ class TableFiles:
                     self.trash(p, seen.edits[p].text)
             self.forget(s, seen, mine)
 
+    def keep(self, paths: list[str]) -> None:
+        """The other way out: what was changed here counts, and replaces what the provider has now."""
+        with self.at() as (s, seen):
+            have = self.shas(s, paths)
+            for p in paths:
+                if e := seen.edits.get(p):
+                    self.edit(s, seen, p, e.text, have.get(p))
+
     def link(self, path: str) -> str | None:
         return self.provider.link(path) if self.provider else None
 
     # ---------- the provider ----------
     def pushes(self) -> bool:
         return self.provider is not None
+
+    def waiting(self) -> list[dict]:
+        """`conflict`: it was also changed at the provider, so somebody has to choose. planning.json is merged instead."""
+        if not self.provider:
+            return []
+        with self.at() as (s, seen):
+            have = self.shas(s, seen.edits)
+            return [{"path": p, "conflict": p != PLAN and have.get(p) != e.base_sha} for p, e in sorted(seen.edits.items())]
+
+    def push(self) -> dict:
+        """Sends everything that waits, in one commit. The team isn't held while the provider answers, so people can go on saving.
+        {sent: paths, conflicts: paths}"""
+        for _ in range(3):
+            with self.at() as (s, seen):
+                base, have = db.get(s, "head"), self.shas(s, seen.edits)
+                edits = {p: (e.text, e.base_sha, e.edited_at) for p, e in seen.edits.items()}
+            if not base:
+                if not edits:
+                    return {"sent": [], "conflicts": []}
+                self.pull()
+                continue
+            conflicts = [p for p, e in edits.items() if p != PLAN and have.get(p) != e[1]]
+            going = {p: e for p, e in edits.items() if p not in conflicts}
+            if not going:
+                return {"sent": [], "conflicts": conflicts}
+            try:
+                head = self.provider.commit({p: e[0] for p, e in going.items()}, self.about(list(going)), base)
+            except Moved:
+                self.pull()
+                continue
+            except GithubError as e:
+                raise Later(str(e)) from None
+            with self.at() as (s, seen):
+                ours, have = db.get(s, "head") == base, self.shas(s, going)
+                for p, (text, _, at) in going.items():
+                    sha, e = blob_sha(text) if text is not None else None, seen.edits.get(p)
+                    if ours:                                # else somebody read the provider meanwhile, and what's stored is newer
+                        if text is None:
+                            self.remove(s, [p])
+                        else:
+                            self.store(s, [{"path": p, "size": len(text.encode()), "sha": sha, "text": text, "committed_at": db.now()}])
+                    if e and e.edited_at == at:
+                        if ours or have.get(p) == sha:
+                            self.forget(s, seen, [p])
+                    elif e and (ours or have.get(p) == sha):    # changed again while this was on its way: based on what was sent
+                        self.edit(s, seen, p, e.text, sha)
+                if ours:
+                    db.put(s, "head", head)
+                seen.rows = None
+            return {"sent": list(going), "conflicts": conflicts}
+        raise Later(f"{self.provider.label} keeps changing. Try again in a moment")
+
+    @staticmethod
+    def about(paths: list[str]) -> str:
+        names = [p for p in paths if p != PLAN]
+        if not names:
+            return backup.MESSAGE
+        return f"Content Desk: {', '.join(names[:3])}" + (f" and {len(names) - 3} more" if len(names) > 3 else "")
 
     def store(self, s, rows: list[dict]) -> None:
         q = insert(StoreFile)

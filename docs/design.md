@@ -13,7 +13,7 @@ Content Desk is a local app for one person: see every idea and every piece of co
 | Settings about your content | `content-desk/config.yml` in your content folder | They belong to the content, and are as private as it is |
 | Which folder that is | `~/.config/content-desk/config.yml` | Different on each computer |
 | Chats, and copies of deleted texts | `~/.local/share/content-desk/`, one file each | Only on this computer: not in git |
-| Everything together | `~/.local/share/content-desk/content.db` (SQLite) | Fast to search and join. Can be rebuilt from the files and GitHub, so it isn't in git |
+| Everything together | `~/.local/share/content-desk/content.db` (SQLite) | Fast to search and join. Can be rebuilt from the files and GitHub, so it isn't in git. Except for comments: they're only here |
 
 **SQLite, not Postgres:** one user, a few hundred rows, nothing to install or keep running.
 **Why nothing of yours is in this repo:** it's public. The app reads your content folder from outside, so an update or a push of the app can't touch it.
@@ -36,10 +36,10 @@ The app syncs when it starts, every 30 minutes, and when you press Sync. `desk s
 
 One item is one text on one platform. The posts in the same folder are versions of one story, and the tabs in the panel move between them (`desk/versions.py`).
 
-- **A new post in a blast** (*Add new*) goes into the folder that holds most of the blast's written posts, and takes over their issues. A blast without any gets a new folder, named after it, beside most of your written ones, with a `content.yml` for its issues. One text for several platforms gets one heading, such as `## X / Bluesky`.
-- **A new version** goes under its own heading in the folder's `social-posts.md`, or in `blog-post.md` for Medium. It takes over the issues, blasts and post priority of the post it was started from.
-- **A shared text**, such as one under "X / Bluesky", is split the first time it's changed for one of them: that one gets a heading of its own, and `content.yml` says who is left on the old one.
-- **Every save** checks that the other sections of the file still hold the same text, or it writes nothing.
+- **A new post in a blast** (*Add new*) goes into the folder that holds most of the blast's written posts, and takes over their issues. A blast without any gets a new folder, named after it, beside most of your written ones, with a `content.yml` for its issues. Several platforms at once: a file for each.
+- **A new version** is a new file in the folder. It takes over the issues, blasts and post priority of the post it was started from.
+- **An older `social-posts.md`** is split before one of its posts changes. See [posts.md](posts.md).
+- **A post that moves to another file stays the same post.** The scan knows it by its ID in `planning.json`, or else by its text.
 
 ## Chat
 
@@ -67,7 +67,7 @@ flowchart LR
 
 - `--restricted`, with only the tools Read, Glob, Grep, Edit and Write. No terminal and no web. None of your own Claude settings, hooks, skills or connectors.
 - `dontAsk`: whatever isn't allowed by name is refused. Allowed: changing `.md`, `.txt` and `.json` files in the blast's folders.
-- **`social-posts.md` can't be edited directly**, because it holds the texts of several platforms. `save_post` and `add_post` go through the same code as the editor (`desk/chat_tools.py`), so a text for X can't replace another platform's. They're offered over MCP at an address that works only until the answer is finished.
+- **An older `social-posts.md` can't be edited directly**, because it holds several posts. `save_post` and `add_post` go through the same code as the editor (`desk/chat_tools.py`). They're offered over MCP at an address that works only until the answer is finished.
 - The server refuses other hosts, other origins and pages of other programs on this computer.
 - Pictures in answers aren't shown: loading one could send words to somebody's server.
 

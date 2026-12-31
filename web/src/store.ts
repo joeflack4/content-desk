@@ -6,12 +6,15 @@ import type { Data, Undo } from './types';
 export interface Toast { id: number; message: string; undo?: Undo; error?: boolean }
 type Patch = (d: Data) => Data;
 
-export function useStore(api: Api) {
+/** `poll`: look again while label changes wait. On the web the page sends them itself, and reads again then. */
+export function useStore(api: Api, poll = true) {
   const [server, setServer] = useState<Data | null>(null);
   const [pending, setPending] = useState<{ id: number; apply: Patch }[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [moving, setMoving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [changing, setChanging] = useState(0);     // changes that are on their way
+  const [reading, setReading] = useState(false);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const seq = useRef(0);
   const moved = useRef<number[]>([]);
@@ -26,12 +29,14 @@ export function useStore(api: Api) {
 
   const load = useCallback(() => {
     queue.current = queue.current.then(async () => {
+      setReading(true);
+      setLoadError(null);
       try {
         setServer(await api.getData());
-        setLoadError(null);
       } catch (e) {
         setLoadError((e as Error).message);
       }
+      setReading(false);
     });
   }, [api]);
   useEffect(load, [load]);
@@ -44,10 +49,12 @@ export function useStore(api: Api) {
   }, [load]);
 
   /** Changes run one at a time. The screen shows `optimistic` at once and drops it if the call fails. */
-  const mutate = useCallback(<R extends { data: Data }>(call: () => Promise<R>, optimistic?: Patch, silent409 = false): Promise<R> => {
+  const mutate = useCallback(<R extends { data: Data }>(call: () => Promise<R>, optimistic?: Patch, silent409 = false, saves = true): Promise<R> => {
     const id = ++seq.current;
     if (optimistic) setPending((p) => [...p, { id, apply: optimistic }]);
     const drop = () => setPending((p) => p.filter((x) => x.id !== id));
+    const count = (by: number) => { if (saves) setChanging((n) => n + by); };
+    count(1);
     const run = queue.current.then(async () => {
       try {
         const result = await call();
@@ -58,6 +65,8 @@ export function useStore(api: Api) {
         drop();
         if (!(silent409 && e instanceof ApiError && e.status === 409)) toast({ message: (e as Error).message, error: true });
         throw e;
+      } finally {
+        count(-1);
       }
     });
     queue.current = run.catch(() => undefined);
@@ -69,10 +78,10 @@ export function useStore(api: Api) {
   // Label changes go to GitHub a little later; look again while some are waiting.
   const waiting = server?.github.waiting ?? 0;
   useEffect(() => {
-    if (!waiting) return;
+    if (!waiting || !poll) return;
     const timer = setTimeout(load, 5000);
     return () => clearTimeout(timer);
-  }, [waiting, server, load]);
+  }, [waiting, server, load, poll]);
 
   const actions = useMemo(() => {
     const quiet = (p: Promise<unknown>) => p.then(() => true, () => false);
@@ -122,17 +131,17 @@ export function useStore(api: Api) {
         }
       },
       /** Fails with the reason, for the form to show. */
-      addPost: (id: number, post: Parameters<Api['addPost']>[1]) => mutate(() => api.addPost(id, post)).then((r) => { toast({ message: r.ids.length === 1 ? 'Post added' : `${r.ids.length} posts added, with one text` }); return r.ids; }),
+      addPost: (id: number, post: Parameters<Api['addPost']>[1]) => mutate(() => api.addPost(id, post)).then((r) => { toast({ message: r.ids.length === 1 ? 'Post added' : `${r.ids.length} posts added` }); return r.ids; }),
       deleteBlast: (id: number) => quiet(mutate(() => api.deleteBlast(id), (d) => ({ ...d, blasts: d.blasts.filter((b) => b.id !== id) }))),
       settle: (change: Parameters<Api['settle']>[0]) => mutate(() => api.settle(change)).then((r) => toast({ message: r.message, undo: r.undo }), () => undefined),
       addLink: (link: Parameters<Api['addLink']>[0]) => quiet(mutate(() => api.addLink(link))),
       removeLink: (link: Parameters<Api['removeLink']>[0]) => quiet(mutate(() => api.removeLink(link))),
-      sync: (force: boolean) => mutate(() => api.sync(force)).then((r) => toast({ message: r.message }), () => undefined),
+      sync: (force: boolean) => mutate(() => api.sync(force), undefined, false, false).then((r) => toast({ message: r.message }), () => undefined),
       push: () => mutate(() => api.push()).then((r) => toast({ message: r.message }), () => undefined),
     };
   }, [api, mutate, toast, load, dismiss]);
 
-  return { data, moving, loadError, load, mutate, toast, toasts, dismiss, actions };
+  return { data, moving, changing: changing > 0, reading, loadError, load, mutate, toast, toasts, dismiss, actions };
 }
 export type Store = ReturnType<typeof useStore>;
 export type Actions = Store['actions'];

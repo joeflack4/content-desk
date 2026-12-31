@@ -16,6 +16,8 @@ const PATHS = {
   chat: 'M3 3h10v7.5H7.5L4.5 13v-2.5H3z',
   user: 'M8 8a2.75 2.75 0 100-5.5A2.75 2.75 0 008 8zM3 13.5C3 11 5.2 9.8 8 9.8s5 1.2 5 3.7',
   send: 'M8 13V3M4 7l4-4 4 4',
+  clock: 'M8 2.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM8 5v3l2 1.5',
+  calendar: 'M3 4h10v9.5H3zM3 7h10M5.5 2.5V5M10.5 2.5V5',
   stop: 'M5 5h6v6H5z',
   sync: 'M13 8a5 5 0 01-8.7 3.4M3 8a5 5 0 018.7-3.4M11.5 2v3h-3M4.5 14v-3h3',
 };
@@ -25,6 +27,11 @@ export function Icon({ name }: { name: keyof typeof PATHS }) {
       <path d={PATHS[name]} fill="none" stroke="currentColor" strokeWidth={name === 'drag' ? 2 : 1.4} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
+}
+
+/** Shown wherever the page waits. */
+export function Spinner({ label }: { label?: string }) {
+  return <span className="spinner-line" role="status"><span className="spinner" aria-hidden="true" />{label}</span>;
 }
 
 export const priorityText = (level: Level | null) => (level ? `${level} ${LEVEL_NAMES[level]}` : 'No priority');

@@ -10,7 +10,7 @@ import webbrowser
 from sqlalchemy import select
 
 from . import actions as A
-from . import db, planning, push, scan, settings, space, sync
+from . import db, planning, push, scan, settings, space, sync, versions
 from .models import Blast, Item
 from .vocab import AUDIENCES, LEVEL_NAMES, STATUSES
 
@@ -64,6 +64,10 @@ def main() -> None:
     c.add_argument("--status", choices=STATUSES)
     c.add_argument("--url")
     c.add_argument("--audience", choices=AUDIENCES)
+    c.add_argument("--notes", help="replaces the post's notes, which are never posted. '' clears them")
+    c.add_argument("--add-note", help="a new line under the notes that are there")
+    c.add_argument("--date", help="when you want to post it: 2027-01-31. '' clears it")
+    c.add_argument("--time", help="09:30, together with a date")
     c.add_argument("--priority", type=int, choices=range(1, 7), help="post priority, 1 very high to 6 low")
     c = sub.add_parser("blast", help="make a blast, or replace what's in it: desk blast 'Name' <post> <post>")
     c.add_argument("name")
@@ -75,6 +79,8 @@ def main() -> None:
     sub.add_parser("init", help="set up: desk init <your content folder>")
     sub.add_parser("demo", help="try the app on example content")
     sub.add_parser("agents", help="put an AGENTS.md in every content folder that has none")
+    c = sub.add_parser("split", help="give every post a file of its own, in folders that still have social-posts.md")
+    c.add_argument("--dry-run", action="store_true", help="only say which folders")
     sub.add_parser("push", help="send waiting label changes to GitHub now")
     c = sub.add_parser("serve", help="start the app")
     c.add_argument("--port", type=int, default=8765)
@@ -129,18 +135,29 @@ def main() -> None:
         else:
             with db.session() as s:
                 planning.load(s)
-                if a.cmd == "link":
+                if a.cmd == "split":
+                    folders = versions.older(s)
+                    for f in folders:
+                        print(f)
+                        for old, new in [] if a.dry_run else versions.split(s, f):
+                            print(f"  {old} -> {new}")
+                    print(A.count(len(folders), "folder"))
+                    if a.dry_run:
+                        sys.exit(0)
+                elif a.cmd == "link":
                     i = find(s, a.post)
                     A.link_issues(s, i, a.issues)
                     print(f"{i.key}: {' '.join(f'#{n}' for n in a.issues)}")
                 elif a.cmd == "set":
                     i = find(s, a.post)
-                    changes = {k: v for k, v in (("status", a.status), ("url", a.url), ("audience", a.audience)) if v is not None}
+                    changes = {k: v for k, v in (("status", a.status), ("url", a.url), ("audience", a.audience), ("notes", a.notes), ("scheduled_on", a.date), ("scheduled_time", a.time)) if v is not None}
+                    if a.add_note:
+                        changes["notes"] = "\n".join(x for x in (changes.get("notes", i.notes), a.add_note) if x)
                     if changes:
                         A.update_items(s, [i.id], changes)
                     if a.priority:
                         A.set_priority(s, "items", [i.id], "post", a.priority)
-                    print(f"{i.key}: {i.status}, {LEVEL_NAMES.get(i.post_priority, 'no priority')}" + (f", {i.url}" if i.url else ""))
+                    print(f"{i.key}: {i.status}, {LEVEL_NAMES.get(i.post_priority, 'no priority')}" + (f", {i.url}" if i.url else "") + (f", {i.scheduled_on} {i.scheduled_time or ''}".rstrip() if i.scheduled_on else ""))
                 elif a.cmd == "blast":
                     ids = [find(s, x).id for x in a.posts]
                     b = s.scalar(select(Blast).where(Blast.name == a.name))
