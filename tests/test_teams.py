@@ -148,6 +148,17 @@ def test_an_older_schema_is_brought_up_to_date(pg, new_team):
     assert {t for t, *_ in columns(pg, new)} == {*Base.metadata.tables, *Web.metadata.tables, "alembic_version"}
 
 
+@pytest.mark.important
+def test_a_newer_schema_does_not_stop_the_server(pg, new_team):
+    """What went wrong: the database had been updated, and the version that was still online couldn't start any more."""
+    id_ = new_team()
+    with pg.begin() as con:
+        con.execute(text(f"UPDATE {schema.name(id_)}.alembic_version SET version_num = '9999'"))
+    assert id_ not in schema.migrate(pg)
+    with pg.connect() as con:
+        assert con.scalar(text(f"SELECT version_num FROM {schema.name(id_)}.alembic_version")) == "9999"
+
+
 def test_a_team_and_its_schema_come_together_or_not_at_all(pg):
     with pytest.raises(RuntimeError), pg.begin() as con:
         schema.create(con, 999)
