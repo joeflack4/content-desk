@@ -203,6 +203,14 @@ class TableFiles:
                     self.trash(p, seen.edits[p].text)
             self.forget(s, seen, mine)
 
+    def keep(self, paths: list[str]) -> None:
+        """The other way out: what was changed here counts, and replaces what the provider has now."""
+        with self.at() as (s, seen):
+            have = self.shas(s, paths)
+            for p in paths:
+                if e := seen.edits.get(p):
+                    self.edit(s, seen, p, e.text, have.get(p))
+
     def link(self, path: str) -> str | None:
         return self.provider.link(path) if self.provider else None
 

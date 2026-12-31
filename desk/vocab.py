@@ -17,6 +17,7 @@ PLATFORMS = [
     {"id": "none", "name": "Unaffiliated", "has_subject": False, "limit": None},
 ]
 PLATFORM = {p["id"]: p for p in PLATFORMS}
+WRITTEN = ["linkedin", "x", "bluesky", "medium"]     # where a text can go
 # Where a new post is written. {text} becomes the post, {username} yours.
 WRITE_AT = {"medium": "https://medium.com/new-story", "linkedin": "https://www.linkedin.com/feed/?shareActive=true", "x": "https://x.com/intent/post?text={text}",
             "bluesky": "https://bsky.app/intent/compose?text={text}", "youtube": "https://www.youtube.com/upload"}

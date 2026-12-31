@@ -24,10 +24,10 @@ def tool(name: str, about: str, needs: dict, may: dict | None = None) -> dict:
 
 
 LIST = [
-    tool("read_post", "The text of one post as it is now, with the hash that save_post needs, and which posts share it.", {"post": NUMBER}),
-    tool("save_post", "Replaces the whole text of one post, for its platform only: if another platform shares the text, this post gets its own and the other keeps the old one. The only way to change a text in social-posts.md.",
+    tool("read_post", "The text of one post as it is now, with the hash that save_post needs.", {"post": NUMBER}),
+    tool("save_post", "Replaces the whole text of one post. Each platform has a text of its own, so the others stay as they are.",
          {"post": NUMBER, "body": WORD, "hash": {**WORD, "description": "From read_post, or from the <desk> block"}},
-         {"subject": {**WORD, "description": "For articles and videos. Leave it out to keep it"}, "together": {"type": "boolean", "description": "Also change the posts that share this text"}}),
+         {"subject": {**WORD, "description": "For articles and videos. Leave it out to keep it"}}),
     tool("add_post", "Writes a text for another platform, beside an existing post. It joins the same blasts and issues.",
          {"from_post": NUMBER, "platform": {"type": "string", "enum": ["medium", "linkedin", "x", "bluesky"]}, "body": WORD}, {"subject": {**WORD, "description": "Needed for medium"}}),
     tool("read_issue", f"A GitHub issue of {OWNER}'s, with its comments. Read only.", {"number": NUMBER}, {"repo": {**WORD, "description": "Only the repo's name. The content repo if left out"}}),
@@ -68,12 +68,12 @@ def run(turn, name: str, a: dict) -> str:
     if name == "read_post":
         with db.session() as s:
             t = A.get_text(s, post(turn, s, a["post"]))
-        return json.dumps({k: t[k] for k in ("id", "has_subject", "subject", "body", "notes", "hash", "shared_with")}, ensure_ascii=False)
+        return json.dumps({k: t[k] for k in ("id", "has_subject", "subject", "body", "notes", "hash")}, ensure_ascii=False)
     if name == "save_post":
         def save(s):
             i = post(turn, s, a["post"])
             old = A.get_text(s, i)
-            new = A.save_text(s, i, a["subject"] if a.get("subject") is not None else old["subject"], a["body"], a["hash"], bool(a.get("together")))
+            new = A.save_text(s, i, a["subject"] if a.get("subject") is not None else old["subject"], a["body"], a["hash"])
             whole = lambda t: "\n\n".join(x for x in (t["subject"], t["body"]) if x)
             return i.id, whole(old), whole(new)
         id_ = turn.by_tool(save)

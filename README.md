@@ -40,29 +40,17 @@ That opens http://127.0.0.1:8766 with the content of a made-up company: 28 posts
 my-content/
   posts/
     offline-maps/
-      blog-post.md         the article
-      social-posts.md      the short posts: a heading for each platform
+      medium.md            the article
+      linkedin.md          a file for each post: its name says the platform
+      x.md
+      bluesky.md
     offline-maps-video/
       script.md            a video
 ```
 
 A new one: `mkdir my-content && cd my-content && git init`. Your files are organized differently? [Say so in the settings](docs/setup.md#your-own-folders).
 
-`social-posts.md` looks like this:
-
-```markdown
-# Offline maps: social posts
-
-## LinkedIn
-
-*Not posted yet.*
-
-The text of the post. The line in italics above is a note, and isn't part of it.
-
-## X / Bluesky
-
-One text for both, until you change it for one of them.
-```
+The file is what gets posted, and nothing else. A second post for the same platform is `x-short.md`. More in [One post, one file](docs/posts.md). Do you have a `social-posts.md` with several posts? It works too, and `uv run desk split` splits it.
 
 **2. Point the app at it:**
 
@@ -115,7 +103,7 @@ Search and filters always cover all rows, not just the page you see. Priority ch
 
 ![An article with its gaps, its text and a preview](docs/images/post.png)
 
-**One text for each platform.** An open post has a tab for each. A tab opens that platform's own text, or an empty one to write. If two platforms still share one, the first change gives each its own, unless you tick "Change Bluesky too".
+**One text for each platform.** An open post has a tab for each. A tab opens that platform's own text, or an empty one to write.
 
 **Unaffiliated** means that the file doesn't say which platform a text is for. Move it to one, or delete it. Deleted texts are copied to `~/.local/share/content-desk/trash/` first.
 

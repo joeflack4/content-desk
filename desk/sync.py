@@ -1,6 +1,7 @@
 """Brings the database up to date with GitHub and the files, reading only what changed."""
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from datetime import datetime, timezone
 
@@ -11,7 +12,7 @@ from . import actions, db, github, planning, scan, space
 from . import text as T
 from .models import File, Issue, Item, ItemIssue, Label, LabelChange
 from .settings import APP
-from .space import CONFIG
+from .space import CONFIG, PLAN
 from .vocab import level_from
 
 
@@ -58,6 +59,14 @@ def save_issues(s: Session, nodes: list[dict], calls: int, force: bool) -> dict:
     return {"calls": calls, "changed": changed}
 
 
+def ids_in_plan() -> dict[str, int]:
+    """{key: ID} in planning.json. So a post that was moved somewhere else is known again, also with another text."""
+    try:
+        return {k: v.get("id") for k, v in json.loads(space.current().files.get(PLAN) or "{}").get("items", {}).items()}
+    except (ValueError, AttributeError):
+        return {}
+
+
 def scan_files(s: Session, force: bool, only: list[str] | None = None, back: bool = False) -> dict:
     """`only`: these content folders, and nothing else. `back`: a change by the chat is undone, so a post that's gone is the one that came back."""
     cfg = scan.Config.load()
@@ -89,16 +98,17 @@ def scan_files(s: Session, force: bool, only: list[str] | None = None, back: boo
     found = {folder: scan.folder_items(folder, members[folder], cfg) for folder in folders if folder and members.get(folder)}
     keys = {f.key for fs in found.values() for f in fs}
     lost = [i for i in rows.values() if i.folder in folders and i.key not in keys and not i.missing]
+    planned = ids_in_plan() if lost and keys - set(rows) else {}
     new = 0
     for folder, fs in found.items():
         for f in fs:
             i = rows.get(f.key)
             text_hash = T.digest(f.text)
             if not i:   # renamed or moved: the same text under a new name keeps its decisions
-                i = next((x for x in lost if x.text_hash == text_hash and x.platform == f.platform and len(f.text) > 40), None)
-                if not i and only:   # the chat, or its Undo, changed a heading and its text at once: one gone, one new
-                    gone_here = [x for x in lost if (x.path, x.platform) == (f.path, f.platform)]
-                    new_here = [x for x in fs if x.key not in rows and (x.path, x.platform) == (f.path, f.platform)]
+                i = next((x for x in lost if x.number and x.number == planned.get(f.key)), None) or next((x for x in lost if x.text_hash == text_hash and x.platform == f.platform and len(f.text) > 40), None)
+                if not i and only:   # the chat, or its Undo, changed a name and its text at once: one gone, one new
+                    gone_here = [x for x in lost if (x.folder, x.platform) == (f.folder, f.platform)]
+                    new_here = [x for x in fs if x.key not in rows and x.platform == f.platform]
                     if len(gone_here) == len(new_here) == 1 and (back or gone_here[0].status not in ("posted", "unlisted")):
                         i = gone_here[0]
                 if i:

@@ -3,7 +3,7 @@
 | Word | Meaning | Where it's kept |
 |---|---|---|
 | **Idea** | A GitHub issue: one story worth telling. It may have no content yet | GitHub |
-| **Post** | One thing in one place: a Medium article, a LinkedIn post, a YouTube video. Each platform has its own text. X and Bluesky can start with the same one, but they're two posts, each with its own link | A file, or a heading in a file |
+| **Post** | One thing in one place: a Medium article, a LinkedIn post, a YouTube video. Each platform has its own text. The same words on X and Bluesky are two posts, each with its own link | A file: see [One post, one file](posts.md) |
 | **Unaffiliated** | A post whose file doesn't say which platform it's for | |
 | **Clip** | A short recording that videos are made from. Not posted on its own, so it has no post priority | A folder with a `module.json` |
 | **Blast** | Posts that go out together, for one feature or story | `content-desk/planning.json` in your content folder. It has no folder of its own: its posts can be in several |

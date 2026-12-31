@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from .. import backup, db, push, settings, space, sync
 from ..github import GithubError
 from ..models import Base, Issue, Item, LabelChange
-from ..space import CONFIG, OPEN, PLAN, Conflict, Problem, Space
+from ..space import CONFIG, OPEN, Conflict, Problem, Space
 from .files import TableFiles, iso, readable, too_much
 from .provider import Provider, blob_sha
 from .schema import StoreEdit, StoreFile, lock, name, newest

@@ -10,7 +10,7 @@ import webbrowser
 from sqlalchemy import select
 
 from . import actions as A
-from . import db, planning, push, scan, settings, space, sync
+from . import db, planning, push, scan, settings, space, sync, versions
 from .models import Blast, Item
 from .vocab import AUDIENCES, LEVEL_NAMES, STATUSES
 
@@ -75,6 +75,8 @@ def main() -> None:
     sub.add_parser("init", help="set up: desk init <your content folder>")
     sub.add_parser("demo", help="try the app on example content")
     sub.add_parser("agents", help="put an AGENTS.md in every content folder that has none")
+    c = sub.add_parser("split", help="give every post a file of its own, in folders that still have social-posts.md")
+    c.add_argument("--dry-run", action="store_true", help="only say which folders")
     sub.add_parser("push", help="send waiting label changes to GitHub now")
     c = sub.add_parser("serve", help="start the app")
     c.add_argument("--port", type=int, default=8765)
@@ -129,7 +131,16 @@ def main() -> None:
         else:
             with db.session() as s:
                 planning.load(s)
-                if a.cmd == "link":
+                if a.cmd == "split":
+                    folders = versions.older(s)
+                    for f in folders:
+                        print(f)
+                        for old, new in [] if a.dry_run else versions.split(s, f):
+                            print(f"  {old} -> {new}")
+                    print(A.count(len(folders), "folder"))
+                    if a.dry_run:
+                        sys.exit(0)
+                elif a.cmd == "link":
                     i = find(s, a.post)
                     A.link_issues(s, i, a.issues)
                     print(f"{i.key}: {' '.join(f'#{n}' for n in a.issues)}")

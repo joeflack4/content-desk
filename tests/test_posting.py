@@ -40,7 +40,7 @@ def test_without_a_skill_it_says_what_to_do(app):
     p = prompt(app, state()[0][LI]["id"])[1]
     assert "Open LinkedIn in my browser" in p and "skill" not in p and "[article link] in it." in p
     app.patch("/api/items", json={"ids": [state()[0][ART]["id"]], "platform": "medium"})
-    p = prompt(app, state()[0][ART]["id"])[1]
+    p = prompt(app, state()[0]["posts/a/medium.md"]["id"])[1]
     assert "<post>\nFeature A\n\n" in p and "Before publishing" not in p
 
 

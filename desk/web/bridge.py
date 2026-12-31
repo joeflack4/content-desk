@@ -81,6 +81,13 @@ def flush():
     return team.flush(space.current())
 
 
+@router.post("/files/keep")
+def keep(b: Paths):
+    """A way out of a conflict: what was changed here replaces what's at the provider, with the next flush."""
+    space.current().files.keep(b.paths)
+    return content.all_data()
+
+
 @router.post("/files/discard")
 def discard(b: Paths):
     """The way out of a conflict: these files are again as they are at the provider. What was changed here is kept in the trash."""

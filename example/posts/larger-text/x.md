@@ -1,0 +1,1 @@
+Try this with your own app: set your phone's text to the largest size, and use the app for a day. I did, and in one of ours the Save button had left the screen. We found 23 screens like that in three apps, and fixing all of them took a week, which is less than I had feared, and more than I'm proud of.
